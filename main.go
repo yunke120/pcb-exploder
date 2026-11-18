@@ -30,8 +30,29 @@ var distFS embed.FS
 // version 由打包脚本通过 -ldflags "-X main.version=..." 注入；开发态为 dev
 var version = "dev"
 
+// 默认端口起点：被占用时向后自动探测
+const defaultPortBase = 5013
+
+// listenOn 绑定监听地址：指定端口则精确使用；未指定（0）则从 defaultPortBase
+// 起向后探测第一个空闲端口。
+func listenOn(host string, port int) (net.Listener, error) {
+	if port > 0 {
+		return net.Listen("tcp", fmt.Sprintf("%s:%d", host, port))
+	}
+	const probeLimit = 20
+	var lastErr error
+	for p := defaultPortBase; p < defaultPortBase+probeLimit; p++ {
+		ln, err := net.Listen("tcp", fmt.Sprintf("%s:%d", host, p))
+		if err == nil {
+			return ln, nil
+		}
+		lastErr = err
+	}
+	return nil, fmt.Errorf("%d~%d 端口均被占用: %w", defaultPortBase, defaultPortBase+probeLimit-1, lastErr)
+}
+
 func main() {
-	port := flag.Int("port", 0, "监听端口（默认自动选择 8765 起的空闲端口）")
+	port := flag.Int("port", 0, "监听端口（默认从 5013 起自动探测空闲端口；指定则精确使用）")
 	host := flag.String("host", "127.0.0.1", "监听地址（默认仅本机）")
 	noBrowser := flag.Bool("no-browser", false, "启动后不自动打开浏览器")
 	flag.Parse()
@@ -47,10 +68,9 @@ func main() {
 	}
 	handler := server.New(dist)
 
-	addr := fmt.Sprintf("%s:%d", *host, *port)
-	ln, err := net.Listen("tcp", addr)
+	ln, err := listenOn(*host, *port)
 	if err != nil {
-		log.Fatalf("端口监听失败 %s: %v", addr, err)
+		log.Fatalf("端口监听失败: %v", err)
 	}
 	url := fmt.Sprintf("http://%s/", ln.Addr().String())
 

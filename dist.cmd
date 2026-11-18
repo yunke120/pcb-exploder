@@ -8,7 +8,7 @@ if "%VERSION%"=="" set VERSION=0.1.0
 
 cd /d "%~dp0web"
 call npm run build || exit /b 1
-rem vite empties dist\ — recreate the git keep-marker (tracked in git for fresh clones)
+rem vite empties dist\ - recreate the git keep-marker (tracked in git for fresh clones)
 if not exist dist\.gitkeep type nul > dist\.gitkeep
 cd /d "%~dp0"
 

@@ -71,14 +71,14 @@ go build -o pcb-exploder-go.exe .
 
 # 3. 运行：启动本地服务并自动打开系统浏览器
 ./pcb-exploder-go.exe
-# 可选参数：
-#   -port 8765     指定端口（默认自动从 8765 起探测）
+# 默认监听 127.0.0.1:5013（被占用时自动向后探测）；可选参数：
+#   -port 5013     指定精确端口
 #   -host 0.0.0.0  允许局域网访问（默认仅本机）
 #   -no-browser    不自动打开浏览器
 ```
 
-前端开发模式：`cd web && npm run dev`（Vite 代理 `/api` 到 `127.0.0.1:8765`，
-同时运行 `go run . -port 8765 -no-browser`）。
+前端开发模式：`cd web && npm run dev`（Vite 代理 `/api` 到 `127.0.0.1:5013`，
+同时运行 `go run . -no-browser`）。
 
 ## 正确性对齐（golden 测试）
 

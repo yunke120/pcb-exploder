@@ -11,10 +11,10 @@ export default defineConfig({
   },
   server: {
     port: 5174,
-    // 开发态：API 代理到本地 Go 服务（go run . -port 8765 -no-browser）
+    // 开发态：API 代理到本地 Go 服务（go run . -no-browser，默认 5013）
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8765',
+        target: 'http://127.0.0.1:5013',
         changeOrigin: false,
       },
     },
