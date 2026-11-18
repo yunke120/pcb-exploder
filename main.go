@@ -27,6 +27,9 @@ import (
 //go:embed all:web/dist
 var distFS embed.FS
 
+// version 由打包脚本通过 -ldflags "-X main.version=..." 注入；开发态为 dev
+var version = "dev"
+
 func main() {
 	port := flag.Int("port", 0, "监听端口（默认自动选择 8765 起的空闲端口）")
 	host := flag.String("host", "127.0.0.1", "监听地址（默认仅本机）")
@@ -60,6 +63,9 @@ func main() {
 
 	fmt.Println("==================================================")
 	fmt.Println("  PCB 爆炸图查看器 (Go 版)")
+	if version != "dev" {
+		fmt.Printf("  版本: %s\n", version)
+	}
 	fmt.Printf("  地址: %s\n", url)
 	fmt.Println("  Ctrl+C 退出")
 	fmt.Println("  提示: 需使用支持 WebGL2 的浏览器（Win7 为 Chrome/Edge 109）")

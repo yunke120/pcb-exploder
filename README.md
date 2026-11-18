@@ -41,6 +41,24 @@ Go 1.20 是最后一个支持 Windows 7 的 Go 版本；单个原生 exe（约 9
 
 依赖：Go ≥1.20（在 Win7 上运行必须恰好 1.20.x）、Node ≥18。
 
+### 打包发布（x64 + x86）
+
+```cmd
+dist.cmd 0.1.0        :: 版本号可省略，默认 0.1.0
+```
+
+脚本会先构建前端，再交叉编译出两个**单文件 exe**（均内嵌前端、`-s -w` 裁剪、注入版本号）：
+
+```
+release\PCB-Exploder-0.1.0-win7-x64.exe   （约 6.5MB，PE32+ / x86-64）
+release\PCB-Exploder-0.1.0-win7-x86.exe   （约 6.4MB，PE32 / i386，供 32 位 Win7）
+```
+
+拷贝到目标机即可运行；首次运行会在 exe 旁生成可编辑的 `pdf-config.json`。
+注意 `.cmd` 脚本本身保持纯 ASCII——中文注释会被 GBK 代码页的 cmd.exe 读成乱码。
+
+### 开发运行
+
 ```bash
 # 1. 构建前端
 cd web
