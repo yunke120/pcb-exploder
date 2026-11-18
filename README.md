@@ -1,0 +1,99 @@
+# PCB 爆炸图查看器（Go 版）
+
+解析 ODB++ 数据，将各层以 3D 爆炸图 / 平面展开形式呈现，支持网络高亮、双网最小间距计算，
+并导出 1:1 实际尺寸的矢量 PDF 图纸（印制板图 / 组件图）与技术要求清单。
+
+**Go 1.20 + Vue 3** 版本 —— 替代原 Electron 22 方案（`D:\007-repos\pcb-exploder`）。
+Go 1.20 是最后一个支持 Windows 7 的 Go 版本；单个原生 exe（约 9MB）内嵌前端静态资源，
+替代 82MB 的 Electron 运行时。
+
+## 架构
+
+```
+┌──────────────────────────────────────────────┐
+│ pcb-exploder-go.exe（单文件，go:embed 前端）  │
+│  ├─ internal/odb      ODB++ 解析 + 网络重建   │
+│  ├─ internal/config   pdf-config.json 边距配置│
+│  ├─ internal/server   REST API + 静态托管     │
+│  └─ web/dist          Vue 3 构建产物（内嵌）  │
+└──────────────────────────────────────────────┘
+        ▲ REST: /api/odb/parse  /api/config/margins
+┌──────────────────────────────────────────────┐
+│ 系统浏览器（Win7 需 Chrome/Edge 109，WebGL2） │
+│  Vue 3 + three.js：纹理渲染、网络高亮、        │
+│  间距计算、PDF 导出（复用原版纯 TS 模块）      │
+└──────────────────────────────────────────────┘
+```
+
+职责划分与原版的一致性：
+
+| 逻辑 | 原版（React/Electron） | Go 版 |
+|---|---|---|
+| zip 解压 + ODB++ 解析 | 前端 jszip + `src/lib/odb.ts` | **Go `internal/odb`（直译移植）** |
+| 并查集网络重建 | `odb.ts computeOdbNets` | **Go `internal/odb/nets.go`** |
+| 层纹理渲染 | Canvas2D → three.js | 前端 `web/src/lib/render.ts`（原样抽出） |
+| 最小间距 / 网络高亮 | `src/lib/spacing.ts` | 前端原样复用 |
+| 矢量 PDF 组装 | `src/lib/pdfExport.ts`（手写字节级） | 前端原样复用（零改动） |
+| pdf-config.json | Electron 主进程 | Go `internal/config`（同查找顺序/自动生成） |
+| UI | React 组件 | Vue 3 SFC（1:1 交互对应） |
+
+## 构建与运行
+
+依赖：Go ≥1.20（在 Win7 上运行必须恰好 1.20.x）、Node ≥18。
+
+```bash
+# 1. 构建前端
+cd web
+npm install        # 走 npmmirror（见 .npmrc）
+npm run build
+
+# 2. 编译单文件 exe（内嵌 web/dist）
+cd ..
+go build -o pcb-exploder-go.exe .
+
+# 3. 运行：启动本地服务并自动打开系统浏览器
+./pcb-exploder-go.exe
+# 可选参数：
+#   -port 8765     指定端口（默认自动从 8765 起探测）
+#   -host 0.0.0.0  允许局域网访问（默认仅本机）
+#   -no-browser    不自动打开浏览器
+```
+
+前端开发模式：`cd web && npm run dev`（Vite 代理 `/api` 到 `127.0.0.1:8765`，
+同时运行 `go run . -port 8765 -no-browser`）。
+
+## 正确性对齐（golden 测试）
+
+Go 解析器与原 TS 解析器（原仓库 commit 83c4ee8）做过**全量 JSON 深比较对齐**：
+几何、符号表、网络索引（primitiveIdxs）、GBK 网名、VB/板框完全一致。
+golden 基准与样例数据含用户板卡信息，不入 git；本地生成与运行方式：
+
+```bash
+# 把样例放到 fixtures/odb.zip，然后：
+cd web
+npx esbuild scripts/gen-golden.ts --bundle --platform=node --format=esm \
+  --external:three --external:jszip --outfile=scripts/gen-golden.bundle.mjs
+node scripts/gen-golden.bundle.mjs   # 生成 fixtures/golden.json
+cd .. && go test ./internal/odb/...  # 对齐测试（无 fixtures 时自动跳过）
+```
+
+移植中对齐过的隐式约定：英寸×25.4/mil×0.0254→mm、UTF-8 严格解码失败回退 GBK、
+`#Layer_Color` 的 0xBBGGRR 字节序、层名 `comp_+bot` 中 `+` 在 TS 正则里的量词语义
+（决定 21 层还是 23 层）、JS Map 插入序对网络众数/合成网名编号的影响、
+`Math.round` 与 `Math.floor(x+0.5)` 的语义对齐等。
+
+## 使用
+
+1. 启动后把 **ODB++ 目录树**（或其 .zip）拖进窗口，各层自动解析并炸开；
+2. 侧栏：图层显隐、爆炸间距、平面/爆炸切换、网络高亮（勾选 2 个网络可算最小间距）、
+   导出 PDF（平面网格 / 每层一页）；
+3. 「印制板图」= 全部铜箔层单色黑按叠层页序导出；「组件图」= 顶/底丝印（底面 V+B 镜像板面内容）；
+4. 技术要求：解析后自动生成建议条目（基材/层数/外形尺寸/铜厚等，数值可改），勾选后一键复制；
+5. PDF 四周留白：修改 **exe 旁的 `pdf-config.json`**（首次运行自动生成，单位 pt）。
+
+## 已知限制（与原版一致）
+
+- 仅支持 ODB++（不含 Gerber/Excellon）；不支持 step&repeat、attribute、drill 内容解析；
+- CAD 图纸页（DWG/DXF，原 Electron 版新增）本次未移植；
+- 单位换算沿用原版的样例约定（英寸/mil），未读取 ODB++ UNITS 记录；
+- Win7 目标机需预装 Chrome/Edge 109+（最后支持 Win7 的浏览器版本，提供 WebGL2）。

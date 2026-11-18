@@ -1,0 +1,24 @@
+# ---------- 样例数据与 golden 基准（含用户板卡数据，不入库） ----------
+fixtures/*.zip
+fixtures/*.json
+fixtures/*.dwg
+fixtures/*.dxf
+
+# ---------- 依赖与构建产物 ----------
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+!web/dist/.gitkeep
+release/
+
+# ---------- Go ----------
+*.exe
+*.test
+
+# ---------- 系统 / 编辑器 ----------
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+pdf-config.json

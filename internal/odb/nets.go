@@ -1,0 +1,424 @@
+package odb
+
+import (
+	"fmt"
+	"math"
+	"sort"
+)
+
+// jsRound 对应 JS 的 Math.round：floor(x + 0.5)。
+// 与 Go 的 math.Round（四舍五入远离零）在 ±0.5 边界不同，网格键必须用这个。
+func jsRound(x float64) float64 { return math.Floor(x + 0.5) }
+
+// pointInPoly 射线法判断点是否在多边形内（偶奇规则），对应 odb.ts:495。
+func pointInPoly(poly [][]float64, x, y float64) bool {
+	inside := false
+	j := len(poly) - 1
+	for i := 0; i < len(poly); i++ {
+		xi := poly[i][0]
+		yi := poly[i][1]
+		xj := poly[j][0]
+		yj := poly[j][1]
+		intersect := (yi > y) != (yj > y) && x < ((xj-xi)*(y-yi))/(yj-yi)+xi
+		if intersect {
+			inside = !inside
+		}
+		j = i
+	}
+	return inside
+}
+
+// pointInSurface 点落在铜箔内部：在外部轮廓内、且不在任何内孔内。对应 odb.ts:509。
+func pointInSurface(f *OdbFeature, x, y float64) bool {
+	if f.Poly == nil || len(f.Poly) < 3 {
+		return false
+	}
+	if !pointInPoly(f.Poly, x, y) {
+		return false
+	}
+	for _, h := range f.Holes {
+		if len(h) >= 3 && pointInPoly(h, x, y) {
+			return false
+		}
+	}
+	return true
+}
+
+// box 图元包围盒。
+type box struct {
+	minX, minY, maxX, maxY float64
+}
+
+// countMap 保序计数器：复刻 JS Map 的插入序（众数平票时先插入者胜）。
+type countMap struct {
+	order []int
+	m     map[int]int
+}
+
+func newCountMap() *countMap { return &countMap{m: make(map[int]int)} }
+
+func (c *countMap) inc(k int) {
+	if _, ok := c.m[k]; !ok {
+		c.order = append(c.order, k)
+	}
+	c.m[k]++
+}
+
+func (c *countMap) get(k int) int { return c.m[k] }
+
+// orderedIntMap 保序 int → []int 映射：复刻 JS Map 的插入序遍历。
+type orderedIntMap struct {
+	order []int
+	m     map[int][]int
+}
+
+func newOrderedIntMap() *orderedIntMap { return &orderedIntMap{m: make(map[int][]int)} }
+
+func (o *orderedIntMap) append(k, v int) {
+	if _, ok := o.m[k]; !ok {
+		o.order = append(o.order, k)
+	}
+	o.m[k] = append(o.m[k], v)
+}
+
+// ComputeOdbNets 对应 odb.ts 的 computeOdbNets（odb.ts:523）。
+//
+// 网络重建（种子点直接绑定，不做邻近容差连通，避免跨安全间距误连）：
+//  1) 焊盘      —— netlist 种子点中心匹配（0.15mm 容差）直接绑定网名；
+//  2) 铜箔      —— 由落在其内部(不含内孔)的焊盘/种子点众数确定网名；
+//  3) 走线      —— 按“端点精确重合”(0.1mm)连通到焊盘/走线/铜箔后传播网名。
+func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
+	feats := layer.Features
+	n := len(feats)
+	if n == 0 {
+		return []Net{}
+	}
+	netNames := nl.NetNames
+	seeds := make([]NetlistSeed, 0, len(nl.Seeds))
+	for _, s := range nl.Seeds {
+		if s.Netref > 0 {
+			seeds = append(seeds, s)
+		}
+	}
+	featNet := make([]int, n)
+	for i := range featNet {
+		featNet[i] = -1
+	}
+
+	isTrace := func(f *OdbFeature) bool { return f.Kind == "line" || f.Kind == "arc" }
+	traceEnds := func(f *OdbFeature) [][2]float64 {
+		if f.X1 == nil {
+			return nil
+		}
+		if f.Kind == "line" || f.Kind == "arc" {
+			return [][2]float64{{*f.X1, *f.Y1}, {*f.X2, *f.Y2}}
+		}
+		return nil
+	}
+	// 走线中心线采样点（用于判断走线是否“穿过”铜箔内部）
+	traceSamples := func(f *OdbFeature) [][2]float64 {
+		if f.X1 == nil {
+			return nil
+		}
+		if f.Kind == "line" {
+			x0, y0, x1, y1 := *f.X1, *f.Y1, *f.X2, *f.Y2
+			length := math.Hypot(x1-x0, y1-y0)
+			steps := int(math.Max(1, math.Min(48, math.Ceil(length/1.5))))
+			pts := make([][2]float64, 0, steps+1)
+			for s := 0; s <= steps; s++ {
+				t := float64(s) / float64(steps)
+				pts = append(pts, [2]float64{x0 + (x1-x0)*t, y0 + (y1-y0)*t})
+			}
+			return pts
+		}
+		if f.Kind == "arc" && f.Cx != nil {
+			r := math.Hypot(*f.X1-*f.Cx, *f.Y1-*f.Cy)
+			a1 := math.Atan2(*f.Y1-*f.Cy, *f.X1-*f.Cx)
+			a2 := math.Atan2(*f.Y2-*f.Cy, *f.X2-*f.Cx)
+			da := a2 - a1
+			for da > math.Pi {
+				da -= 2 * math.Pi
+			}
+			for da < -math.Pi {
+				da += 2 * math.Pi
+			}
+			const steps = 24
+			pts := make([][2]float64, 0, steps+1)
+			for s := 0; s <= steps; s++ {
+				a := a1 + (da*float64(s))/steps
+				pts = append(pts, [2]float64{*f.Cx + math.Cos(a)*r, *f.Cy + math.Sin(a)*r})
+			}
+			return pts
+		}
+		return nil
+	}
+
+	// ---- 1) 焊盘：种子点中心匹配直接绑定网名 ----
+	const sc = 1.0 // mm，种子网格粒度
+	seedGrid := make(map[string][]int)
+	for i, s := range seeds {
+		k := fmt.Sprintf("%d,%d", int(math.Floor(s.X/sc)), int(math.Floor(s.Y/sc)))
+		seedGrid[k] = append(seedGrid[k], i)
+	}
+	findSeedNet := func(x, y, tol float64) int {
+		best := -1
+		bestD := tol
+		cx := int(math.Floor(x / sc))
+		cy := int(math.Floor(y / sc))
+		for gx := -1; gx <= 1; gx++ {
+			for gy := -1; gy <= 1; gy++ {
+				bucket, ok := seedGrid[fmt.Sprintf("%d,%d", cx+gx, cy+gy)]
+				if !ok {
+					continue
+				}
+				for _, si := range bucket {
+					s := seeds[si]
+					d := math.Hypot(s.X-x, s.Y-y)
+					if d < bestD {
+						bestD = d
+						best = s.Netref
+					}
+				}
+			}
+		}
+		return best
+	}
+	for i := range feats {
+		f := &feats[i]
+		if f.Kind == "pad" && f.X != nil {
+			nr := findSeedNet(*f.X, *f.Y, 0.15)
+			if nr > 0 {
+				featNet[i] = nr
+			}
+		}
+	}
+
+	// 各图元包围盒（铜箔=多边形 bbox，走线=端点 bbox±0.5，焊盘=点）
+	featBox := make([]box, n)
+	for i := range feats {
+		f := &feats[i]
+		if f.Kind == "surface" && f.Poly != nil {
+			bx := box{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
+			for _, p := range f.Poly {
+				bx.minX = math.Min(bx.minX, p[0])
+				bx.minY = math.Min(bx.minY, p[1])
+				bx.maxX = math.Max(bx.maxX, p[0])
+				bx.maxY = math.Max(bx.maxY, p[1])
+			}
+			featBox[i] = bx
+			continue
+		}
+		if f.Kind == "pad" && f.X != nil {
+			featBox[i] = box{minX: *f.X, minY: *f.Y, maxX: *f.X, maxY: *f.Y}
+			continue
+		}
+		ends := traceEnds(f)
+		if len(ends) > 0 {
+			bx := box{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
+			for _, e := range ends {
+				bx.minX = math.Min(bx.minX, e[0])
+				bx.minY = math.Min(bx.minY, e[1])
+				bx.maxX = math.Max(bx.maxX, e[0])
+				bx.maxY = math.Max(bx.maxY, e[1])
+			}
+			const m = 0.5 // 线宽余量
+			featBox[i] = box{minX: bx.minX - m, minY: bx.minY - m, maxX: bx.maxX + m, maxY: bx.maxY + m}
+			continue
+		}
+		featBox[i] = box{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
+	}
+
+	// ---- 2) 连通图（并查集） ----
+	const pc = 0.5 // mm，端点网格粒度
+	pointGrid := make(map[string][]int)
+	addPoint := func(x, y float64, fi int) {
+		k := fmt.Sprintf("%d,%d", int(jsRound(x/pc)), int(jsRound(y/pc)))
+		pointGrid[k] = append(pointGrid[k], fi)
+	}
+	for i := range feats {
+		f := &feats[i]
+		if f.Kind == "pad" && f.X != nil {
+			addPoint(*f.X, *f.Y, i)
+		} else if isTrace(f) {
+			for _, e := range traceEnds(f) {
+				addPoint(e[0], e[1], i)
+			}
+		}
+	}
+
+	parent := make([]int, n)
+	for i := range parent {
+		parent[i] = i
+	}
+	var find func(x int) int
+	find = func(x int) int {
+		for parent[x] != x {
+			parent[x] = parent[parent[x]]
+			x = parent[x]
+		}
+		return x
+	}
+	union := func(a, b int) {
+		ra, rb := find(a), find(b)
+		if ra != rb {
+			parent[ra] = rb
+		}
+	}
+
+	const endTol = 0.1 // mm，端点重合容差
+	// 2a) 走线端点 ↔ 焊盘/走线（精确重合）
+	for i := range feats {
+		f := &feats[i]
+		if !isTrace(f) {
+			continue
+		}
+		for _, e := range traceEnds(f) {
+			x, y := e[0], e[1]
+			cx := int(jsRound(x / pc))
+			cy := int(jsRound(y / pc))
+			for gx := -1; gx <= 1; gx++ {
+				for gy := -1; gy <= 1; gy++ {
+					bucket, ok := pointGrid[fmt.Sprintf("%d,%d", cx+gx, cy+gy)]
+					if !ok {
+						continue
+					}
+					for _, j := range bucket {
+						if j == i {
+							continue
+						}
+						g := &feats[j]
+						if g.Kind == "pad" && g.X != nil {
+							if math.Hypot(*g.X-x, *g.Y-y) <= endTol {
+								union(i, j)
+							}
+						} else if isTrace(g) {
+							for _, ge := range traceEnds(g) {
+								if math.Hypot(ge[0]-x, ge[1]-y) <= endTol {
+									union(i, j)
+									break
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	// 2b) 图元落在铜箔内部 → 与该铜箔同网（焊盘中心 / 走线中心线采样点）
+	for i := range feats {
+		sf := &feats[i]
+		if sf.Kind != "surface" {
+			continue
+		}
+		bx := featBox[i]
+		for j := range feats {
+			if j == i {
+				continue
+			}
+			g := &feats[j]
+			gb := featBox[j]
+			if gb.maxX < bx.minX || gb.minX > bx.maxX || gb.maxY < bx.minY || gb.minY > bx.maxY {
+				continue
+			}
+			joined := false
+			if g.Kind == "pad" && g.X != nil {
+				if pointInSurface(sf, *g.X, *g.Y) {
+					joined = true
+				}
+			} else if isTrace(g) {
+				for _, sp := range traceSamples(g) {
+					if sp[0] < bx.minX || sp[0] > bx.maxX || sp[1] < bx.minY || sp[1] > bx.maxY {
+						continue
+					}
+					if pointInSurface(sf, sp[0], sp[1]) {
+						joined = true
+						break
+					}
+				}
+			}
+			if joined {
+				union(i, j)
+			}
+		}
+	}
+
+	// ---- 传播：每个连通分量取其成员已知网名的众数，赋给全体成员 ----
+	compCounts := make(map[int]*countMap)
+	var compOrder []int // root 首次出现顺序（仅保证确定性遍历）
+	for i := 0; i < n; i++ {
+		nr := featNet[i]
+		if nr <= 0 {
+			continue
+		}
+		r := find(i)
+		cm, ok := compCounts[r]
+		if !ok {
+			cm = newCountMap()
+			compCounts[r] = cm
+			compOrder = append(compOrder, r)
+		}
+		cm.inc(nr)
+	}
+	compFinal := make(map[int]int)
+	for _, r := range compOrder {
+		m := compCounts[r]
+		bestNr, bestC := -1, -1
+		for _, nr := range m.order {
+			if c := m.get(nr); c > bestC {
+				bestC = c
+				bestNr = nr
+			}
+		}
+		compFinal[r] = bestNr
+	}
+	for i := 0; i < n; i++ {
+		if featNet[i] > 0 {
+			continue
+		}
+		if nr, ok := compFinal[find(i)]; ok && nr > 0 {
+			featNet[i] = nr
+		}
+	}
+
+	// ---- 组装 Net[]：已绑定网名 → 显式网络；未绑定 → 按连通分量合成网络 ----
+	byNet := newOrderedIntMap()
+	for i := 0; i < n; i++ {
+		nr := featNet[i]
+		if nr <= 0 {
+			continue
+		}
+		byNet.append(nr, i)
+	}
+	nets := []Net{}
+	id := 0
+	for _, nr := range byNet.order {
+		idxs := byNet.m[nr]
+		name := ""
+		if nr < len(netNames) {
+			name = netNames[nr]
+		}
+		if name == "" {
+			name = fmt.Sprintf("Net %d", nr)
+		}
+		nets = append(nets, Net{ID: id, Name: name, PrimitiveIdxs: idxs, Explicit: true})
+		id++
+	}
+	unassignedByRoot := newOrderedIntMap()
+	for i := 0; i < n; i++ {
+		if featNet[i] > 0 {
+			continue
+		}
+		unassignedByRoot.append(find(i), i)
+	}
+	synth := 1
+	for _, r := range unassignedByRoot.order {
+		idxs := unassignedByRoot.m[r]
+		nets = append(nets, Net{ID: id, Name: fmt.Sprintf("Net %d", synth), PrimitiveIdxs: idxs, Explicit: false})
+		id++
+		synth++
+	}
+	sort.SliceStable(nets, func(a, b int) bool {
+		return len(nets[a].PrimitiveIdxs) > len(nets[b].PrimitiveIdxs)
+	})
+	return nets
+}

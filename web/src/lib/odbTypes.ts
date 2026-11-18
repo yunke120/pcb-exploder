@@ -1,0 +1,58 @@
+// ODB++ 解析结果的类型定义 —— 与 Go 后端 internal/odb/types.go 的 JSON 契约对齐。
+// 后端已完成解析（原 odb.ts 的解析逻辑直译为 Go），前端只消费几何数据。
+
+import type { LayerMeta } from './layers'
+import type { Net } from './nets'
+import type { ViewBox } from './geometry'
+
+export type OdbSymKind = 'rect' | 'round' | 'oval' | 'oct' | 'donut' | 'square' | 'unknown'
+
+export interface OdbSymbol {
+  kind: OdbSymKind
+  w: number // mm
+  h: number // mm
+  r?: number // 圆角半径 mm（rect）
+  d?: number // 直径 mm（round/donut）
+  inner?: number // 内径 mm（donut）
+  /** 符号自身旋转角度（度，逆时针为正）；未带后缀时省略 */
+  rot?: number
+}
+
+export type OdbFeatKind = 'pad' | 'line' | 'arc' | 'surface'
+
+export interface OdbFeature {
+  kind: OdbFeatKind
+  symbol: number
+  polarity: 'P' | 'N'
+  x?: number
+  y?: number
+  x1?: number
+  y1?: number
+  x2?: number
+  y2?: number
+  cx?: number
+  cy?: number
+  poly?: number[][] // 外轮廓点 [x,y] mm
+  holes?: number[][][] // 内孔轮廓
+}
+
+export interface OdbLayer {
+  name: string
+  type: string
+  row: number | null
+  polarity: 'POSITIVE' | 'NEGATIVE'
+  meta: LayerMeta
+  symbols: Record<number, OdbSymbol>
+  features: OdbFeature[]
+  vb: ViewBox
+  /** ODB++ 数据中 #Layer_Color 定义的颜色（#RRGGBB）；未定义时省略 */
+  color?: string
+  /** 铜层重建出的网络（含真实网名）；非铜层省略 */
+  nets?: Net[]
+}
+
+export interface OdbDesign {
+  layers: OdbLayer[]
+  profile?: ViewBox
+  netNames: string[]
+}

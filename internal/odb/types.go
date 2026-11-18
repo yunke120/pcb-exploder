@@ -1,0 +1,94 @@
+// Package odb 解析 ODB++ 目录树（matrix/features/netlist/profile），
+// 是 src/lib/odb.ts（pcb-exploder，commit 83c4ee8）的 Go 1.20 直译移植。
+//
+// JSON 契约与 TS 版完全对齐（camelCase 字段、可选字段缺省时省略），
+// 由 /api/odb/parse 返回给 Vue 前端；前端侧对应类型见 web/src/lib/odbTypes.ts。
+//
+// 移植时保留的隐式约定（与 TS 版逐条对应）：
+//   - 坐标按“英寸”×25.4→mm，符号(孔径)尺寸按“mil”×0.0254→mm；
+//   - 文本先按 UTF-8 严格解码，失败回退 GBK；
+//   - #Layer_Color 十进制整数字节序为 0xBBGGRR；
+//   - JS Map 的插入序依赖（网络众数传播/合成网名编号）用有序结构复刻。
+package odb
+
+// ViewBox 包围盒（mm），对应 geometry.ts 的 ViewBox。
+type ViewBox struct {
+	MinX float64 `json:"minX"`
+	MinY float64 `json:"minY"`
+	W    float64 `json:"w"`
+	H    float64 `json:"h"`
+}
+
+// OdbSymbol 符号定义，对应 odb.ts OdbSymbol。
+// 可选字段用指针：nil 时 JSON 省略，与 TS 的 undefined→省略语义一致。
+type OdbSymbol struct {
+	Kind  string   `json:"kind"` // rect|round|oval|oct|donut|square|unknown
+	W     float64  `json:"w"`    // mm
+	H     float64  `json:"h"`    // mm
+	R     *float64 `json:"r,omitempty"`
+	D     *float64 `json:"d,omitempty"`
+	Inner *float64 `json:"inner,omitempty"`
+	Rot   *float64 `json:"rot,omitempty"`
+}
+
+// OdbFeature 图元，对应 odb.ts OdbFeature。坐标均为 mm。
+type OdbFeature struct {
+	Kind     string        `json:"kind"` // pad|line|arc|surface
+	Symbol   int           `json:"symbol"`
+	Polarity string        `json:"polarity"` // P|N
+	X        *float64      `json:"x,omitempty"`
+	Y        *float64      `json:"y,omitempty"`
+	X1       *float64      `json:"x1,omitempty"`
+	Y1       *float64      `json:"y1,omitempty"`
+	X2       *float64      `json:"x2,omitempty"`
+	Y2       *float64      `json:"y2,omitempty"`
+	Cx       *float64      `json:"cx,omitempty"`
+	Cy       *float64      `json:"cy,omitempty"`
+	Poly     [][]float64   `json:"poly,omitempty"`   // 外轮廓点 [x,y]
+	Holes    [][][]float64 `json:"holes,omitempty"`  // 内孔轮廓
+}
+
+// LayerMeta 图层显示元数据，对应 layers.ts LayerMeta。
+type LayerMeta struct {
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Color      string `json:"color"`
+	Order      int    `json:"order"`
+	Renderable bool   `json:"renderable"`
+}
+
+// Net 一层内连通铜图元集合，对应 nets.ts Net。
+type Net struct {
+	ID            int      `json:"id"`
+	Name          string   `json:"name"`
+	PrimitiveIdxs []int    `json:"primitiveIdxs"`
+	Explicit      bool     `json:"explicit"`
+}
+
+// OdbLayer 图层，对应 odb.ts OdbLayer。
+type OdbLayer struct {
+	Name     string               `json:"name"`
+	Type     string               `json:"type"`
+	Row      *int                 `json:"row"` // TS 为 number（parseInt 失败时 NaN→JSON null）
+	Polarity string               `json:"polarity"`
+	Meta     LayerMeta            `json:"meta"`
+	Symbols  map[int]OdbSymbol    `json:"symbols"`
+	Features []OdbFeature         `json:"features"`
+	VB       ViewBox              `json:"vb"`
+	Color    *string              `json:"color,omitempty"`
+	Nets     *[]Net               `json:"nets,omitempty"` // 仅铜层设置（含空数组），非铜层省略
+}
+
+// OdbDesign 顶层解析结果，对应 odb.ts OdbDesign。
+type OdbDesign struct {
+	Layers   []OdbLayer `json:"layers"`
+	Profile  *ViewBox   `json:"profile,omitempty"`
+	NetNames []string   `json:"netNames"`
+}
+
+// FileEntry 输入条目（zip 展开或目录拖入），对应 odb.ts FileEntry
+// 的 { path, bytes }；Go 版直接携带字节，Path 统一使用 '/' 分隔。
+type FileEntry struct {
+	Path  string
+	Bytes []byte
+}
