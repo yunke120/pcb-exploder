@@ -22,13 +22,13 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: 'update:open', v: boolean): void }>()
 
 const uncontrolledOpen = ref(props.defaultOpen)
-const isControlled = props.open !== undefined
 // 受控模式必须保持对 prop 的响应（setup 时解构会丢失响应性）
-const open = computed(() => (isControlled ? (props.open ?? false) : uncontrolledOpen.value))
+const isControlled = computed(() => props.open !== undefined)
+const open = computed(() => (isControlled.value ? (props.open ?? false) : uncontrolledOpen.value))
 const bodyId = useId()
 
 const setOpen = (next: boolean): void => {
-  if (!isControlled) uncontrolledOpen.value = next
+  if (!isControlled.value) uncontrolledOpen.value = next
   emit('update:open', next)
 }
 </script>

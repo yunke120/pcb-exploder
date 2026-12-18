@@ -49,6 +49,9 @@ type box struct {
 	minX, minY, maxX, maxY float64
 }
 
+// gridCell 空间网格键（替代 fmt.Sprintf 字符串键，避免热点循环里反复分配）。
+type gridCell struct{ x, y int }
+
 // countMap 保序计数器：复刻 JS Map 的插入序（众数平票时先插入者胜）。
 type countMap struct {
 	order []int
@@ -155,9 +158,9 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 
 	// ---- 1) 焊盘：种子点中心匹配直接绑定网名 ----
 	const sc = 1.0 // mm，种子网格粒度
-	seedGrid := make(map[string][]int)
+	seedGrid := make(map[gridCell][]int)
 	for i, s := range seeds {
-		k := fmt.Sprintf("%d,%d", int(math.Floor(s.X/sc)), int(math.Floor(s.Y/sc)))
+		k := gridCell{int(math.Floor(s.X / sc)), int(math.Floor(s.Y / sc))}
 		seedGrid[k] = append(seedGrid[k], i)
 	}
 	findSeedNet := func(x, y, tol float64) int {
@@ -167,7 +170,7 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		cy := int(math.Floor(y / sc))
 		for gx := -1; gx <= 1; gx++ {
 			for gy := -1; gy <= 1; gy++ {
-				bucket, ok := seedGrid[fmt.Sprintf("%d,%d", cx+gx, cy+gy)]
+				bucket, ok := seedGrid[gridCell{cx + gx, cy + gy}]
 				if !ok {
 					continue
 				}
@@ -228,11 +231,19 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		featBox[i] = box{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
 	}
 
+	// 走线中心线采样点与各 surface 无关，预计算一次，避免在 2b 双层循环中重复生成。
+	tracePts := make([][][2]float64, n)
+	for i := range feats {
+		if isTrace(&feats[i]) {
+			tracePts[i] = traceSamples(&feats[i])
+		}
+	}
+
 	// ---- 2) 连通图（并查集） ----
 	const pc = 0.5 // mm，端点网格粒度
-	pointGrid := make(map[string][]int)
+	pointGrid := make(map[gridCell][]int)
 	addPoint := func(x, y float64, fi int) {
-		k := fmt.Sprintf("%d,%d", int(jsRound(x/pc)), int(jsRound(y/pc)))
+		k := gridCell{int(jsRound(x / pc)), int(jsRound(y / pc))}
 		pointGrid[k] = append(pointGrid[k], fi)
 	}
 	for i := range feats {
@@ -278,7 +289,7 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 			cy := int(jsRound(y / pc))
 			for gx := -1; gx <= 1; gx++ {
 				for gy := -1; gy <= 1; gy++ {
-					bucket, ok := pointGrid[fmt.Sprintf("%d,%d", cx+gx, cy+gy)]
+					bucket, ok := pointGrid[gridCell{cx + gx, cy + gy}]
 					if !ok {
 						continue
 					}
@@ -316,6 +327,9 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 				continue
 			}
 			g := &feats[j]
+			if g.Kind != "pad" && !isTrace(g) {
+				continue
+			}
 			gb := featBox[j]
 			if gb.maxX < bx.minX || gb.minX > bx.maxX || gb.maxY < bx.minY || gb.minY > bx.maxY {
 				continue
@@ -326,7 +340,7 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 					joined = true
 				}
 			} else if isTrace(g) {
-				for _, sp := range traceSamples(g) {
+				for _, sp := range tracePts[j] {
 					if sp[0] < bx.minX || sp[0] > bx.maxX || sp[1] < bx.minY || sp[1] > bx.maxY {
 						continue
 					}

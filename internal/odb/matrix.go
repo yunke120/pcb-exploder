@@ -7,9 +7,10 @@ import (
 
 var (
 	reLayerBlock = regexp.MustCompile(`(?i)\}\s*LAYER\s*\{`)
-	reLayerField = func(key string) *regexp.Regexp {
-		return regexp.MustCompile(`(?i)` + key + `\s*=\s*([^\n]+)`)
-	}
+	reRow        = regexp.MustCompile(`(?i)ROW\s*=\s*([^\n]+)`)
+	reType       = regexp.MustCompile(`(?i)TYPE\s*=\s*([^\n]+)`)
+	reName       = regexp.MustCompile(`(?i)NAME\s*=\s*([^\n]+)`)
+	rePolarity   = regexp.MustCompile(`(?i)POLARITY\s*=\s*([^\n]+)`)
 )
 
 // MatrixLayer 对应 odb.ts 的 MatrixLayer。
@@ -28,18 +29,18 @@ func parseMatrix(text string) []MatrixLayer {
 	blocks := reLayerBlock.Split(text, -1)
 	for b := 1; b < len(blocks); b++ {
 		body := blocks[b]
-		get := func(k string) string {
-			m := reLayerField(k).FindStringSubmatch(body)
+		get := func(re *regexp.Regexp) string {
+			m := re.FindStringSubmatch(body)
 			if m == nil {
 				return ""
 			}
 			return strings.TrimSpace(m[1])
 		}
-		row, hasRow := jsParseInt(get("ROW"))
-		ltype := get("TYPE")
-		name := get("NAME")
+		row, hasRow := jsParseInt(get(reRow))
+		ltype := get(reType)
+		name := get(reName)
 		pol := "POSITIVE"
-		if get("POLARITY") == "NEGATIVE" {
+		if get(rePolarity) == "NEGATIVE" {
 			pol = "NEGATIVE"
 		}
 		if name != "" {

@@ -4,13 +4,14 @@ package server
 
 import (
 	"archive/zip"
-	"bytes"
 	"encoding/json"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"pcb-exploder/internal/config"
 	"pcb-exploder/internal/odb"
@@ -32,9 +33,26 @@ func New(distFS fs.FS) http.Handler {
 	return logRequests(mux)
 }
 
+// statusRecorder 记录响应状态码，供请求日志使用。
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r)
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		// 静态资源不刷屏；API 与错误响应记录方法、路径、状态与耗时
+		if strings.HasPrefix(r.URL.Path, "/api/") || rec.status >= 400 {
+			log.Printf("%s %s -> %d (%s)", r.Method, r.URL.Path, rec.status, time.Since(start).Round(time.Millisecond))
+		}
 	})
 }
 
@@ -64,6 +82,7 @@ func handleParse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "上传数据读取失败："+err.Error())
 		return
 	}
+	defer r.MultipartForm.RemoveAll() // 清理 multipart 落盘的临时文件
 
 	var entries []odb.FileEntry
 
@@ -76,12 +95,8 @@ func handleParse(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer f.Close()
-		data, err := io.ReadAll(f)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "zip 内容读取失败："+err.Error())
-			return
-		}
-		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		// multipart.File 实现 io.ReaderAt，直接按需读取中央目录，无需把整包再读入内存
+		zr, err := zip.NewReader(f, fh.Size)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "不是有效的 zip 文件："+err.Error())
 			return
@@ -134,6 +149,10 @@ func handleParse(w http.ResponseWriter, r *http.Request) {
 
 // handleMargins 返回图纸 PDF 页边距配置（对应 electron 主进程的 pdf-config:margins）。
 func handleMargins(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeError(w, http.StatusMethodNotAllowed, "仅支持 GET")
+		return
+	}
 	margins, source := config.ReadMargins()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"margins": margins,

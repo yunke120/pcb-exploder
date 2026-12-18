@@ -39,19 +39,11 @@ func jsParseInt(s string) (int, bool) {
 	if i == start {
 		return 0, false
 	}
-	neg := false
 	val := 0
-	for _, c := range s[start:i] {
-		if c == '-' {
-			neg = true
-			continue
-		}
-		if c == '+' {
-			continue
-		}
-		val = val*10 + int(c-'0')
+	for j := start; j < i; j++ {
+		val = val*10 + int(s[j]-'0')
 	}
-	if neg {
+	if s[0] == '-' {
 		val = -val
 	}
 	return val, true

@@ -459,7 +459,7 @@ export function minSpacing(
   let bestP: Pt = [0, 0]
   let bestQ: Pt = [0, 0]
 
-  for (let ia = 0; ia < shapesA.length; ia++) {
+  outer: for (let ia = 0; ia < shapesA.length; ia++) {
     const A = bA[ia]
     for (let jb = 0; jb < orderB.length; jb++) {
       const ib = orderB[jb]
@@ -473,6 +473,7 @@ export function minSpacing(
         best = d
         bestP = p
         bestQ = q
+        if (best === 0) break outer // 已重叠，距离不可能更小
       }
     }
   }

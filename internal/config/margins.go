@@ -12,6 +12,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 // DEFAULT_MARGIN_PT 四向默认留白（PDF 用户空间坐标 pt，1pt = 1/72 英寸）
@@ -71,13 +73,11 @@ func normalizeValue(v interface{}, fallback float64) float64 {
 	}
 }
 
-// lenientParseFloat 前导数字解析（parseFloat 语义），失败返回 NaN。
+// lenientParseFloat 按 JS parseFloat 语义解析前导十进制数（支持指数），失败返回 NaN。
 func lenientParseFloat(s string) float64 {
+	s = strings.TrimSpace(s)
+	start := 0
 	i := 0
-	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
-		i++
-	}
-	start := i
 	if i < len(s) && (s[i] == '+' || s[i] == '-') {
 		i++
 	}
@@ -100,26 +100,36 @@ func lenientParseFloat(s string) float64 {
 	if !digits {
 		return math.NaN()
 	}
-	// 去掉结尾孤立的 '.'
+	// 可选指数部分：仅当 e/E 后确有数字时纳入前缀
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		j := i + 1
+		if j < len(s) && (s[j] == '+' || s[j] == '-') {
+			j++
+		}
+		k := j
+		for k < len(s) && s[k] >= '0' && s[k] <= '9' {
+			k++
+		}
+		if k > j {
+			i = k
+		}
+	}
 	num := s[start:i]
-	if num[len(num)-1] == '.' {
+	// Go ParseFloat 不接受 "12." / "12.e3"：去掉紧邻指数或位于末尾的孤立小数点
+	if e := strings.IndexAny(num, "eE"); e >= 0 {
+		if dot := strings.IndexByte(num[:e], '.'); dot >= 0 && dot == e-1 {
+			num = num[:dot] + num[dot+1:]
+		}
+	} else if strings.HasSuffix(num, ".") {
 		num = num[:len(num)-1]
 	}
-	var f float64
-	neg := false
-	j := 0
-	if j < len(num) && (num[j] == '+' || num[j] == '-') {
-		neg = num[j] == '-'
-		j++
-	}
-	for ; j < len(num); j++ {
-		if num[j] == '.' {
-			continue
+	f, err := strconv.ParseFloat(num, 64)
+	if err != nil {
+		// 溢出时 ParseFloat 返回 ±Inf 与 ErrRange；交给调用方按非法值回退
+		if n, ok := err.(*strconv.NumError); ok && n.Err == strconv.ErrRange {
+			return f
 		}
-		f = f*10 + float64(num[j]-'0')
-	}
-	if neg {
-		f = -f
+		return math.NaN()
 	}
 	return f
 }

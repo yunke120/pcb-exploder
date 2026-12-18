@@ -8,6 +8,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"flag"
 	"fmt"
@@ -72,9 +73,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("端口监听失败: %v", err)
 	}
-	url := fmt.Sprintf("http://%s/", ln.Addr().String())
+	url := browseURL(*host, ln)
 
-	srv := &http.Server{Handler: handler}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("服务异常退出: %v", err)
@@ -99,9 +100,22 @@ func main() {
 		}
 	}
 
-	// Ctrl+C / 终止信号 → 退出
+	// Ctrl+C / 终止信号 → 优雅退出
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
 	log.Println("正在退出…")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("服务关闭超时: %v", err)
+	}
+}
+
+// browseURL 生成自动打开的地址；监听 0.0.0.0/:: 时浏览器应访问本机回环地址。
+func browseURL(host string, ln net.Listener) string {
+	if ta, ok := ln.Addr().(*net.TCPAddr); ok && (host == "0.0.0.0" || host == "::" || host == "") {
+		return fmt.Sprintf("http://127.0.0.1:%d/", ta.Port)
+	}
+	return fmt.Sprintf("http://%s/", ln.Addr().String())
 }
