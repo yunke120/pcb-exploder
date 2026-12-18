@@ -134,10 +134,11 @@ export function createBoardScene(host: HTMLElement): BoardScene {
   host.appendChild(labelLayer)
 
   const scene = new THREE.Scene()
+  // 近裁剪面取足够小的值：深度放大时相机贴近/穿过图层，仍不会被近裁剪面整屏裁掉
   const camera = new THREE.PerspectiveCamera(
     42,
     (host.clientWidth || 800) / (host.clientHeight || 600),
-    0.1,
+    0.002,
     1000,
   )
   camera.position.set(1.4, 1.4, 1.2)
@@ -146,6 +147,10 @@ export function createBoardScene(host: HTMLElement): BoardScene {
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.dampingFactor = 0.1
+  // 限制最近距离，避免持续滚轮放大把相机推入目标点导致画面消失
+  controls.minDistance = 0.05
+  // 滚轮以鼠标位置为缩放中心：放大时光标下的图形保持在原位，不会飞到画面外导致“显示消失”
+  controls.zoomToCursor = true
 
   // 光照对 basic material 实际无效果，保留以对齐原版场景
   scene.add(new THREE.AmbientLight(0xffffff, 0.8))
