@@ -114,19 +114,23 @@ body {
 
 /* ---------------------------------------------------------------- 布局 */
 
+/* 左侧导航与右侧主界面位于独立容器（.workspace 内并列），互不影响滚动与折叠 */
 .app {
-  display: grid;
-  grid-template-columns: var(--sidebar-w) 1fr;
-  grid-template-rows: var(--header-h) 1fr;
-  grid-template-areas:
-    "header header"
-    "side   main";
+  display: flex;
+  flex-direction: column;
   height: 100%;
   overflow: hidden;
 }
 
+.workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
 .header {
-  grid-area: header;
+  flex: 0 0 var(--header-h);
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -184,12 +188,14 @@ body {
 
 /* 侧栏：可滚动，独立于主视口 */
 .side {
-  grid-area: side;
+  flex: 0 0 var(--sidebar-w);
+  width: var(--sidebar-w);
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-3);
-  min-height: 0;
   background: var(--surface-0);
   border-right: 1px solid var(--border);
   overflow-y: auto;
@@ -221,7 +227,9 @@ body {
 }
 
 .main {
-  grid-area: main;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
   position: relative;
   background: var(--viewport);
   overflow: hidden;
@@ -974,16 +982,21 @@ input[type="range"]:disabled {
 }
 
 @media (max-width: 960px) {
-  .app {
-    grid-template-columns: 1fr;
-    grid-template-rows: var(--header-h) minmax(280px, 45vh) 1fr;
-    grid-template-areas:
-      "header"
-      "main"
-      "side";
+  .workspace {
+    flex-direction: column;
+  }
+
+  .main {
+    order: 1;
+    flex: 1 1 auto;
+    min-height: 280px;
   }
 
   .side {
+    order: 2;
+    flex: 0 0 40vh;
+    width: auto;
+    max-height: 40vh;
     border-right: none;
     border-top: 1px solid var(--border);
   }
@@ -1030,18 +1043,10 @@ input[type="range"]:disabled {
 .cad-page {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  grid-area: main;
   background: var(--surface-2);
-}
-
-/* CAD 页面隐藏侧栏列(占满整行) */
-.app:has(.cad-page) {
-  grid-template-columns: 1fr;
-  grid-template-areas:
-    "header"
-    "main";
 }
 
 .cad-toolbar {
@@ -1178,7 +1183,7 @@ input[type="range"]:disabled {
   pointer-events: none;
 }
 
-/* CAD 页面占满主区,无需侧栏 */
-.app:has(.cad-page) {
-  grid-template-columns: 1fr;
+/* CAD 页面占满主区，无需侧栏 */
+.app:has(.cad-page) .side {
+  display: none;
 }

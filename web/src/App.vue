@@ -504,93 +504,95 @@ watch(
       </div>
     </header>
 
-    <aside class="side">
-      <DropZone :busy="busy" @files="handleFiles" />
-      <div v-if="error" class="banner banner--error" role="alert">
-        <span>{{ error }}</span>
-        <button type="button" class="banner__close" aria-label="关闭错误提示" @click="error = null">
-          ×
-        </button>
-      </div>
-      <div v-if="notice" class="banner banner--success" role="status">
-        <span>{{ notice }}</span>
-        <button type="button" class="banner__close" aria-label="关闭提示" @click="notice = null">
-          ×
-        </button>
-      </div>
-      <ExportPanel :disabled="visibleItems.length === 0" :count="visibleItems.length" @export="exportPdf" />
-      <TechPanel
-        :disabled="!hasRenderable"
-        :pcb-auto="pcbAuto"
-        :pcb-selected="pcbSelected"
-        :pcb-custom="pcbCustom"
-        :pcb-export-label="pcbExportLabel"
-        :pcb-copy-count="pcbCopyCount"
-        :assembly-selected="assemblySelected"
-        :assembly-custom="assemblyCustom"
-        :assembly-export-label="assemblyExportLabel"
-        :assembly-copy-count="assemblyCopyCount"
-        @pcb-edit-auto="editPcbAuto"
-        @pcb-toggle="togglePcb"
-        @pcb-add-custom="addPcbCustom"
-        @pcb-remove-custom="removePcbCustom"
-        @export-pcb="exportPcb"
-        @copy-pcb="copyPcb"
-        @assembly-toggle="toggleAssembly"
-        @assembly-add-custom="addAssemblyCustom"
-        @assembly-remove-custom="removeAssemblyCustom"
-        @export-assembly="exportAssembly"
-        @copy-assembly="copyAssembly"
-      />
-      <LayerPanel
-        :items="items"
-        :visible="visible"
-        :explosion="explosion"
-        :show-labels="showLabels"
-        :view-mode="viewMode"
-        @toggle="toggle"
-        @update:explosion="(v) => (explosion = v)"
-        @update:show-labels="(v) => (showLabels = v)"
-        @update:view-mode="(v) => (viewMode = v)"
-      />
-      <NetPanel
-        :merged-nets="mergedNets"
-        :selected="selectedNets"
-        :colors="netColors"
-        :spacing-results="spacingResults"
-        :spacing-computed="spacingPair != null"
-        @toggle="
-          (key) => {
-            selectedNets = toggleSetItem(selectedNets, key)
-          }
-        "
-        @clear="selectedNets = new Set()"
-        @compute-spacing="computeSpacing"
-      />
-    </aside>
-
-    <main class="main">
-      <ExplosionView
-        v-if="hasRenderable"
-        :items="visibleItems"
-        :aspect="aspect"
-        :explosion="explosion"
-        :show-labels="showLabels"
-        :overlays="netOverlays"
-        :g="gbValue ?? undefined"
-        :marks="spacingMarks"
-        :view-mode="viewMode"
-      />
-      <div v-else class="empty-hint">
-        <div>拖入 ODB++ 文件夹（或对应的 .zip）</div>
-        <div>
-          即可将各层以爆炸图形式展开 · 快捷键 <kbd>Enter</kbd> 也可选择文件
+    <div class="workspace">
+      <aside class="side">
+        <DropZone :busy="busy" @files="handleFiles" />
+        <div v-if="error" class="banner banner--error" role="alert">
+          <span>{{ error }}</span>
+          <button type="button" class="banner__close" aria-label="关闭错误提示" @click="error = null">
+            ×
+          </button>
         </div>
-      </div>
-      <div v-if="hasRenderable" class="legend-tag">
-        <b>板框比例</b> {{ aspect >= 1 ? '横向' : '纵向' }} · {{ aspect.toFixed(3) }}<br />
-        <b>可见图层</b> {{ visibleItems.length }} / {{ items.filter((i) => i.texture).length }}
-      </div>
-    </main>
+        <div v-if="notice" class="banner banner--success" role="status">
+          <span>{{ notice }}</span>
+          <button type="button" class="banner__close" aria-label="关闭提示" @click="notice = null">
+            ×
+          </button>
+        </div>
+        <ExportPanel :disabled="visibleItems.length === 0" :count="visibleItems.length" @export="exportPdf" />
+        <TechPanel
+          :disabled="!hasRenderable"
+          :pcb-auto="pcbAuto"
+          :pcb-selected="pcbSelected"
+          :pcb-custom="pcbCustom"
+          :pcb-export-label="pcbExportLabel"
+          :pcb-copy-count="pcbCopyCount"
+          :assembly-selected="assemblySelected"
+          :assembly-custom="assemblyCustom"
+          :assembly-export-label="assemblyExportLabel"
+          :assembly-copy-count="assemblyCopyCount"
+          @pcb-edit-auto="editPcbAuto"
+          @pcb-toggle="togglePcb"
+          @pcb-add-custom="addPcbCustom"
+          @pcb-remove-custom="removePcbCustom"
+          @export-pcb="exportPcb"
+          @copy-pcb="copyPcb"
+          @assembly-toggle="toggleAssembly"
+          @assembly-add-custom="addAssemblyCustom"
+          @assembly-remove-custom="removeAssemblyCustom"
+          @export-assembly="exportAssembly"
+          @copy-assembly="copyAssembly"
+        />
+        <LayerPanel
+          :items="items"
+          :visible="visible"
+          :explosion="explosion"
+          :show-labels="showLabels"
+          :view-mode="viewMode"
+          @toggle="toggle"
+          @update:explosion="(v) => (explosion = v)"
+          @update:show-labels="(v) => (showLabels = v)"
+          @update:view-mode="(v) => (viewMode = v)"
+        />
+        <NetPanel
+          :merged-nets="mergedNets"
+          :selected="selectedNets"
+          :colors="netColors"
+          :spacing-results="spacingResults"
+          :spacing-computed="spacingPair != null"
+          @toggle="
+            (key) => {
+              selectedNets = toggleSetItem(selectedNets, key)
+            }
+          "
+          @clear="selectedNets = new Set()"
+          @compute-spacing="computeSpacing"
+        />
+      </aside>
+
+      <main class="main">
+        <ExplosionView
+          v-if="hasRenderable"
+          :items="visibleItems"
+          :aspect="aspect"
+          :explosion="explosion"
+          :show-labels="showLabels"
+          :overlays="netOverlays"
+          :g="gbValue ?? undefined"
+          :marks="spacingMarks"
+          :view-mode="viewMode"
+        />
+        <div v-else class="empty-hint">
+          <div>拖入 ODB++ 文件夹（或对应的 .zip）</div>
+          <div>
+            即可将各层以爆炸图形式展开 · 快捷键 <kbd>Enter</kbd> 也可选择文件
+          </div>
+        </div>
+        <div v-if="hasRenderable" class="legend-tag">
+          <b>板框比例</b> {{ aspect >= 1 ? '横向' : '纵向' }} · {{ aspect.toFixed(3) }}<br />
+          <b>可见图层</b> {{ visibleItems.length }} / {{ items.filter((i) => i.texture).length }}
+        </div>
+      </main>
+    </div>
   </div>
 </template>
