@@ -9,6 +9,7 @@ import NetPanel from './components/NetPanel.vue'
 import ExplosionView from './components/ExplosionView.vue'
 import ExportPanel from './components/ExportPanel.vue'
 import TechPanel from './components/TechPanel.vue'
+import IsolatedPanel from './components/IsolatedPanel.vue'
 import { exportLayersPdf, type PdfLayout, type PdfLayer } from './lib/pdfExport'
 import { loadPdfMargins } from './lib/pdfConfig'
 import { PCB_TECH_PRESETS, ASSEMBLY_TECH_PRESETS, pcbAutoSuggestions } from './lib/tech'
@@ -18,6 +19,12 @@ import { type Net } from './lib/nets'
 import { renderOdbToTexture } from './lib/render'
 import { parseOdbRemote, type DroppedItem } from './lib/remote'
 import { minSpacing, odbNetShapes, type SpacingResult } from './lib/spacing'
+import {
+  findIsolatedCopper,
+  minNetCopperWidth,
+  type IsolatedCopperResult,
+  type NetWidthResult,
+} from './lib/analysis'
 import {
   assignNetColors,
   resolveSelectedKey,
@@ -52,6 +59,21 @@ const FALLBACK_NET_COLOR = '#16f0ff'
 const spacingResults = ref<SpacingResult[]>([])
 const spacingPair = ref<[string, string] | null>(null)
 
+// 单网络最小铜宽：仅当恰好选中 1 个网络时可获取。
+const widthResult = ref<NetWidthResult | null>(null)
+const widthComputed = ref(false)
+
+// 孤立铜检查：合成网络（explicit=false）视作孤立铜，发现后叠加红色高亮。
+const ISOLATED_COPPER_COLOR = '#ff3b30'
+const isolatedResult = ref<IsolatedCopperResult | null>(null)
+const isolatedChecked = ref(false)
+const isolatedHighlighted = ref(false)
+const isolatedOverlays = ref<Record<string, THREE.Texture>>({})
+const allOverlays = computed<Record<string, THREE.Texture>>(() => ({
+  ...netOverlays.value,
+  ...isolatedOverlays.value,
+}))
+
 // 印制板图 / 组件图技术要求（选择键：自动项 a:<idx>、预置项 p:<idx>）
 const pcbAuto = ref<string[]>([])
 const pcbSelected = ref<Set<string>>(new Set())
@@ -61,8 +83,10 @@ const assemblyCustom = ref<string[]>([])
 /** 轻提示（如复制成功），自动清除 */
 const notice = ref<string | null>(null)
 
-// 选中数不是 2 时清空旧结果（避免残留标注）
+// 选中集合变化时清空旧的单网/双网分析结果
 watch(selectedNets, (s) => {
+  widthResult.value = null
+  widthComputed.value = false
   if (s.size !== 2) {
     spacingResults.value = []
     spacingPair.value = null
@@ -105,6 +129,78 @@ function computeSpacing(): void {
   results.sort((a, b) => a.distance - b.distance)
   spacingResults.value = results
   spacingPair.value = [keys[0], keys[1]]
+}
+
+/** 计算选中单个网络的最小铜宽（跨层取最小值） */
+function computeMinWidth(): void {
+  if (selectedNets.value.size !== 1) return
+  const key = [...selectedNets.value][0]
+  let best: NetWidthResult | null = null
+  for (const { layer, net } of resolveSelectedKey(key, itemsRefValue)) {
+    if (!layer.odb) continue
+    const hit = minNetCopperWidth(layer.odb, net)
+    if (!hit) continue
+    if (!best || hit.width < best.width) {
+      best = { ...hit, layerId: layer.id, layerName: layer.meta.name }
+    }
+  }
+  widthResult.value = best
+  widthComputed.value = true
+}
+
+/** 释放孤立铜高亮纹理 */
+function disposeIsolatedOverlays(): void {
+  for (const t of Object.values(isolatedOverlays.value)) t.dispose()
+  isolatedOverlays.value = {}
+}
+
+/** 为最近一次孤立铜检查结果生成各层高亮叠加纹理 */
+function showIsolatedHighlight(): void {
+  disposeIsolatedOverlays()
+  const res = isolatedResult.value
+  const g = gbValue
+  if (!res || !g || res.layers.length === 0) {
+    isolatedHighlighted.value = false
+    return
+  }
+  const asp = aspect.value || 1
+  const out: Record<string, THREE.Texture> = {}
+  for (const row of res.layers) {
+    const layer = itemsRefValue.find((i) => i.id === row.layerId)
+    if (!layer?.odb || !layer.texture) continue
+    try {
+      out[`${layer.id}::__isolated__`] = renderOdbToTexture(
+        layer.odb,
+        g,
+        asp,
+        ISOLATED_COPPER_COLOR,
+        new Set(row.indices),
+      )
+    } catch (e) {
+      console.warn('孤立铜高亮渲染失败:', row.layerName, e)
+    }
+  }
+  isolatedOverlays.value = out
+  isolatedHighlighted.value = Object.keys(out).length > 0
+}
+
+function clearIsolatedHighlight(): void {
+  disposeIsolatedOverlays()
+  isolatedHighlighted.value = false
+}
+
+function setIsolatedHighlight(on: boolean): void {
+  if (on) showIsolatedHighlight()
+  else clearIsolatedHighlight()
+}
+
+/** 检查各铜层是否存在孤立铜，存在则自动高亮 */
+function runIsolatedCheck(): void {
+  clearIsolatedHighlight()
+  const res = findIsolatedCopper(itemsRefValue)
+  isolatedResult.value = res
+  isolatedChecked.value = true
+  if (res.islands > 0) showIsolatedHighlight()
 }
 
 // 给 3D 视图的标注附上两网络各自的高亮色
@@ -165,6 +261,12 @@ async function handleOdb(dropped: DroppedItem[]): Promise<void> {
   // 释放旧纹理
   for (const old of itemsRefValue) old.texture?.dispose()
   for (const t of Object.values(netOverlays.value)) t.dispose()
+  disposeIsolatedOverlays()
+  isolatedResult.value = null
+  isolatedChecked.value = false
+  isolatedHighlighted.value = false
+  widthResult.value = null
+  widthComputed.value = false
 
   const withTex: LayerItem[] = renderable.map((l) => ({
     id: `odb-${l.name}`,
@@ -187,6 +289,9 @@ async function handleOdb(dropped: DroppedItem[]): Promise<void> {
   selectedNets.value = new Set()
   netOverlays.value = {}
   visible.value = new Set(withTex.map((t) => t.id))
+
+  // 孤立铜检查（发现后自动高亮）
+  runIsolatedCheck()
 
   // 技术要求：自动生成建议（印制板图）+ 默认全选预置条目，自定义条目清空
   const copperLayers = design.layers.filter(
@@ -560,6 +665,8 @@ watch(
           :colors="netColors"
           :spacing-results="spacingResults"
           :spacing-computed="spacingPair != null"
+          :width-result="widthResult"
+          :width-computed="widthComputed"
           @toggle="
             (key) => {
               selectedNets = toggleSetItem(selectedNets, key)
@@ -567,6 +674,15 @@ watch(
           "
           @clear="selectedNets = new Set()"
           @compute-spacing="computeSpacing"
+          @compute-min-width="computeMinWidth"
+        />
+        <IsolatedPanel
+          :disabled="!hasRenderable"
+          :checked="isolatedChecked"
+          :result="isolatedResult"
+          :highlighted="isolatedHighlighted"
+          @check="runIsolatedCheck"
+          @set-highlight="setIsolatedHighlight"
         />
       </aside>
 
@@ -577,7 +693,7 @@ watch(
           :aspect="aspect"
           :explosion="explosion"
           :show-labels="showLabels"
-          :overlays="netOverlays"
+          :overlays="allOverlays"
           :g="gbValue ?? undefined"
           :marks="spacingMarks"
           :view-mode="viewMode"

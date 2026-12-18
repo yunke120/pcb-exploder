@@ -2,6 +2,7 @@
 // 网络高亮面板：跨层合并网络的可搜索列表 + 双网最小间距计算。
 import { computed, ref } from 'vue'
 import type { MergedNet } from '../lib/appTypes'
+import type { NetWidthResult } from '../lib/analysis'
 import type { SpacingResult } from '../lib/spacing'
 import Collapsible from './Collapsible.vue'
 import { usePersistentOpen } from '../composables/usePersistentOpen'
@@ -14,12 +15,17 @@ const props = defineProps<{
   spacingResults: SpacingResult[]
   /** 是否已执行过间距计算（用于区分「未计算」与「计算后无共同层」） */
   spacingComputed: boolean
+  /** 单网络最小铜宽结果 */
+  widthResult: NetWidthResult | null
+  /** 是否已执行过最小铜宽获取 */
+  widthComputed: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'toggle', key: string): void
   (e: 'clear'): void
   (e: 'computeSpacing'): void
+  (e: 'computeMinWidth'): void
 }>()
 
 const FALLBACK_NET_COLOR = '#16f0ff'
@@ -101,6 +107,24 @@ function formatMm(v: number): string {
         </span>
         <span class="net-sub">{{ m.totalCount }}</span>
       </label>
+    </div>
+
+    <div v-if="selected.size === 1" class="spacing-box">
+      <button type="button" class="btn btn--primary btn--block" @click="emit('computeMinWidth')">
+        获取铜最小宽度
+      </button>
+      <ul v-if="widthResult" class="spacing-list">
+        <li>
+          <span class="spacing-layer"
+            >最小铜宽 · {{ widthResult.layerName }}（{{ widthResult.kind }}）</span
+          >
+          <span class="spacing-dist">{{ formatMm(widthResult.width) }} mm</span>
+        </li>
+      </ul>
+      <div v-else-if="widthComputed" class="empty">该网络未找到可测量的铜图元</div>
+      <div v-else class="hint">
+        点击后将统计该网络中走线、圆弧线宽与焊盘尺寸的最小值（铺铜不参与）。
+      </div>
     </div>
 
     <div v-if="selected.size === 2" class="spacing-box">

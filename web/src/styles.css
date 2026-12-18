@@ -1187,3 +1187,11 @@ input[type="range"]:disabled {
 .app:has(.cad-page) .side {
   display: none;
 }
+
+/* ---------------------------------------------------------------- 分析结果操作 */
+.analysis-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}

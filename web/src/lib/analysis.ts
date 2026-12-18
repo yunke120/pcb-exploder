@@ -1,0 +1,120 @@
+// 铜分析：单网络最小铜宽统计 + 孤立铜检测。
+//
+// 最小铜宽：统计该网络在图元中的走线/圆弧线宽与焊盘尺寸，取最小值；
+// 铺铜（surface）为面状图元，不参与线宽统计。
+// 孤立铜：解析器重建网络时未关联到任何网表网名的连通铜分组（net.explicit=false）。
+
+import type { LayerItem } from './appTypes'
+import type { Net } from './nets'
+import type { OdbLayer, OdbSymbol } from './odbTypes'
+
+export type CopperWidthKind = '走线' | '圆弧' | '焊盘'
+
+export interface NetWidthHit {
+  /** 宽度 mm */
+  width: number
+  kind: CopperWidthKind
+  /** 命中图元在 layer.features 中的索引 */
+  featureIndex: number
+}
+
+export interface NetWidthResult extends NetWidthHit {
+  layerId: string
+  layerName: string
+}
+
+/** 焊盘符号的最小铜宽尺寸（mm）；donut 取铜环径向宽度 */
+function padMinWidth(sym: OdbSymbol): number | null {
+  switch (sym.kind) {
+    case 'round':
+    case 'unknown':
+      return sym.d ?? sym.w
+    case 'square':
+    case 'rect':
+    case 'oval':
+    case 'oct':
+      return Math.min(sym.w, sym.h)
+    case 'donut': {
+      const outer = sym.d ?? sym.w
+      const inner = sym.inner ?? outer * 0.5
+      return (outer - inner) / 2
+    }
+    default:
+      return null
+  }
+}
+
+/**
+ * 单个网络在某一层内的最小铜宽。
+ * 走线/圆弧与渲染、间距计算采用同一线宽约定：sym.d ?? min(sym.w, sym.h)。
+ */
+export function minNetCopperWidth(layer: OdbLayer, net: Net): NetWidthHit | null {
+  const syms = layer.symbols
+  let best: NetWidthHit | null = null
+  for (const fi of net.primitiveIdxs) {
+    const f = layer.features[fi]
+    if (!f || f.polarity === 'N') continue
+    let width: number | null = null
+    let kind: CopperWidthKind
+    if (f.kind === 'line' || f.kind === 'arc') {
+      const sym = syms[f.symbol]
+      width = sym?.d ?? Math.min(sym?.w ?? 1, sym?.h ?? 1)
+      kind = f.kind === 'line' ? '走线' : '圆弧'
+    } else if (f.kind === 'pad' && f.x != null && f.y != null) {
+      const sym = syms[f.symbol]
+      if (!sym) continue
+      width = padMinWidth(sym)
+      kind = '焊盘'
+    } else {
+      continue // 铺铜等面状图元不参与线宽统计
+    }
+    if (width == null || !Number.isFinite(width) || width <= 0) continue
+    if (!best || width < best.width) best = { width, kind, featureIndex: fi }
+  }
+  return best
+}
+
+export interface IsolatedCopperLayer {
+  layerId: string
+  layerName: string
+  /** 该层的孤立铜分组（合成网络）数量 */
+  islands: number
+  /** 该层孤立铜图元在 layer.features 中的索引 */
+  indices: number[]
+}
+
+export interface IsolatedCopperResult {
+  /** 孤立铜分组总数（按层累计） */
+  islands: number
+  /** 孤立铜图元总数 */
+  featureCount: number
+  layers: IsolatedCopperLayer[]
+}
+
+/**
+ * 检查各铜层是否存在孤立铜（explicit=false 的合成网络）。
+ * 结果包含每层需高亮的图元索引；铜层以外（无 nets）自动跳过。
+ */
+export function findIsolatedCopper(items: LayerItem[]): IsolatedCopperResult {
+  const layers: IsolatedCopperLayer[] = []
+  let islands = 0
+  let featureCount = 0
+  for (const item of items) {
+    if (!item.odb || !item.nets || item.nets.length === 0) continue
+    const isoNets = item.nets.filter((n) => !n.explicit)
+    if (isoNets.length === 0) continue
+    const idxSet = new Set<number>()
+    for (const n of isoNets) for (const i of n.primitiveIdxs) idxSet.add(i)
+    if (idxSet.size === 0) continue
+    const indices = [...idxSet].sort((a, b) => a - b)
+    layers.push({
+      layerId: item.id,
+      layerName: item.meta.name,
+      islands: isoNets.length,
+      indices,
+    })
+    islands += isoNets.length
+    featureCount += indices.length
+  }
+  return { islands, featureCount, layers }
+}
