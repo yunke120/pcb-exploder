@@ -7,6 +7,8 @@ import { usePersistentOpen } from '../composables/usePersistentOpen'
 
 const props = defineProps<{
   disabled: boolean
+  /** 是否正在检查（计算高亮纹理中） */
+  checking: boolean
   /** 是否已执行过检查 */
   checked: boolean
   result: IsolatedCopperResult | null
@@ -42,10 +44,10 @@ const badge = computed<string | null>(() => {
     <button
       type="button"
       class="btn btn--primary btn--block"
-      :disabled="disabled"
+      :disabled="disabled || checking"
       @click="emit('check')"
     >
-      {{ checked ? '重新检查孤立铜' : '检查孤立铜' }}
+      {{ checking ? '正在检查…' : checked ? '重新检查孤立铜' : '检查孤立铜' }}
     </button>
 
     <template v-if="checked">

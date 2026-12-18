@@ -23,7 +23,7 @@ import {
   findIsolatedCopper,
   minNetCopperWidth,
   type IsolatedCopperResult,
-  type NetWidthResult,
+  type LayerWidthResult,
 } from './lib/analysis'
 import {
   assignNetColors,
@@ -31,6 +31,7 @@ import {
   type LayerItem,
   type MergedNet,
   type SpacingMark,
+  type WidthMark,
 } from './lib/appTypes'
 import * as THREE from 'three'
 
@@ -59,13 +60,21 @@ const FALLBACK_NET_COLOR = '#16f0ff'
 const spacingResults = ref<SpacingResult[]>([])
 const spacingPair = ref<[string, string] | null>(null)
 
-// 单网络最小铜宽：仅当恰好选中 1 个网络时可获取。
-const widthResult = ref<NetWidthResult | null>(null)
+// 单网络最小铜宽：仅当恰好选中 1 个网络时可获取（逐层计算并在图中标记位置）。
+const widthResults = ref<LayerWidthResult[]>([])
 const widthComputed = ref(false)
+const widthMarks = computed<WidthMark[]>(() =>
+  widthResults.value.flatMap((r) =>
+    r.hit
+      ? [{ layerId: r.layerId, width: r.hit.width, x: r.hit.x, y: r.hit.y, kind: r.hit.kind }]
+      : [],
+  ),
+)
 
-// 孤立铜检查：合成网络（explicit=false）视作孤立铜，发现后叠加红色高亮。
-const ISOLATED_COPPER_COLOR = '#ff3b30'
+// 孤立铜检查：合成网络（explicit=false）视作孤立铜，人工触发检查后叠加红色高亮。
+const ISOLATED_COPPER_COLOR = '#ff1744'
 const isolatedResult = ref<IsolatedCopperResult | null>(null)
+const isolatedChecking = ref(false)
 const isolatedChecked = ref(false)
 const isolatedHighlighted = ref(false)
 const isolatedOverlays = ref<Record<string, THREE.Texture>>({})
@@ -85,7 +94,7 @@ const notice = ref<string | null>(null)
 
 // 选中集合变化时清空旧的单网/双网分析结果
 watch(selectedNets, (s) => {
-  widthResult.value = null
+  widthResults.value = []
   widthComputed.value = false
   if (s.size !== 2) {
     spacingResults.value = []
@@ -131,20 +140,20 @@ function computeSpacing(): void {
   spacingPair.value = [keys[0], keys[1]]
 }
 
-/** 计算选中单个网络的最小铜宽（跨层取最小值） */
+/** 逐层计算选中单个网络的最小铜宽及位置标记 */
 function computeMinWidth(): void {
   if (selectedNets.value.size !== 1) return
   const key = [...selectedNets.value][0]
-  let best: NetWidthResult | null = null
+  const results: LayerWidthResult[] = []
   for (const { layer, net } of resolveSelectedKey(key, itemsRefValue)) {
     if (!layer.odb) continue
-    const hit = minNetCopperWidth(layer.odb, net)
-    if (!hit) continue
-    if (!best || hit.width < best.width) {
-      best = { ...hit, layerId: layer.id, layerName: layer.meta.name }
-    }
+    results.push({
+      layerId: layer.id,
+      layerName: layer.meta.name,
+      hit: minNetCopperWidth(layer.odb, net),
+    })
   }
-  widthResult.value = best
+  widthResults.value = results
   widthComputed.value = true
 }
 
@@ -175,6 +184,7 @@ function showIsolatedHighlight(): void {
         asp,
         ISOLATED_COPPER_COLOR,
         new Set(row.indices),
+        2048, // 高亮叠加层无需基础纹理的 4096 满分辨率，可明显降低显存与耗时
       )
     } catch (e) {
       console.warn('孤立铜高亮渲染失败:', row.layerName, e)
@@ -194,13 +204,23 @@ function setIsolatedHighlight(on: boolean): void {
   else clearIsolatedHighlight()
 }
 
-/** 检查各铜层是否存在孤立铜，存在则自动高亮 */
-function runIsolatedCheck(): void {
+/** 人工检查各铜层是否存在孤立铜，存在则高亮 */
+async function runIsolatedCheck(): Promise<void> {
+  if (isolatedChecking.value) return
   clearIsolatedHighlight()
-  const res = findIsolatedCopper(itemsRefValue)
-  isolatedResult.value = res
-  isolatedChecked.value = true
-  if (res.islands > 0) showIsolatedHighlight()
+  isolatedResult.value = null
+  isolatedChecked.value = false
+  isolatedChecking.value = true
+  // 让出一帧，使按钮先渲染为“正在检查…”再执行同步纹理生成
+  await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  try {
+    const res = findIsolatedCopper(itemsRefValue)
+    isolatedResult.value = res
+    isolatedChecked.value = true
+    if (res.islands > 0) showIsolatedHighlight()
+  } finally {
+    isolatedChecking.value = false
+  }
 }
 
 // 给 3D 视图的标注附上两网络各自的高亮色
@@ -263,9 +283,10 @@ async function handleOdb(dropped: DroppedItem[]): Promise<void> {
   for (const t of Object.values(netOverlays.value)) t.dispose()
   disposeIsolatedOverlays()
   isolatedResult.value = null
+  isolatedChecking.value = false
   isolatedChecked.value = false
   isolatedHighlighted.value = false
-  widthResult.value = null
+  widthResults.value = []
   widthComputed.value = false
 
   const withTex: LayerItem[] = renderable.map((l) => ({
@@ -289,9 +310,6 @@ async function handleOdb(dropped: DroppedItem[]): Promise<void> {
   selectedNets.value = new Set()
   netOverlays.value = {}
   visible.value = new Set(withTex.map((t) => t.id))
-
-  // 孤立铜检查（发现后自动高亮）
-  runIsolatedCheck()
 
   // 技术要求：自动生成建议（印制板图）+ 默认全选预置条目，自定义条目清空
   const copperLayers = design.layers.filter(
@@ -665,7 +683,7 @@ watch(
           :colors="netColors"
           :spacing-results="spacingResults"
           :spacing-computed="spacingPair != null"
-          :width-result="widthResult"
+          :width-results="widthResults"
           :width-computed="widthComputed"
           @toggle="
             (key) => {
@@ -678,6 +696,7 @@ watch(
         />
         <IsolatedPanel
           :disabled="!hasRenderable"
+          :checking="isolatedChecking"
           :checked="isolatedChecked"
           :result="isolatedResult"
           :highlighted="isolatedHighlighted"
@@ -696,6 +715,7 @@ watch(
           :overlays="allOverlays"
           :g="gbValue ?? undefined"
           :marks="spacingMarks"
+          :width-marks="widthMarks"
           :view-mode="viewMode"
         />
         <div v-else class="empty-hint">

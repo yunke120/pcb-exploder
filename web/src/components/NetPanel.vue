@@ -2,7 +2,7 @@
 // 网络高亮面板：跨层合并网络的可搜索列表 + 双网最小间距计算。
 import { computed, ref } from 'vue'
 import type { MergedNet } from '../lib/appTypes'
-import type { NetWidthResult } from '../lib/analysis'
+import type { LayerWidthResult } from '../lib/analysis'
 import type { SpacingResult } from '../lib/spacing'
 import Collapsible from './Collapsible.vue'
 import { usePersistentOpen } from '../composables/usePersistentOpen'
@@ -15,8 +15,8 @@ const props = defineProps<{
   spacingResults: SpacingResult[]
   /** 是否已执行过间距计算（用于区分「未计算」与「计算后无共同层」） */
   spacingComputed: boolean
-  /** 单网络最小铜宽结果 */
-  widthResult: NetWidthResult | null
+  /** 单网络在各层的最小铜宽结果 */
+  widthResults: LayerWidthResult[]
   /** 是否已执行过最小铜宽获取 */
   widthComputed: boolean
 }>()
@@ -113,17 +113,21 @@ function formatMm(v: number): string {
       <button type="button" class="btn btn--primary btn--block" @click="emit('computeMinWidth')">
         获取铜最小宽度
       </button>
-      <ul v-if="widthResult" class="spacing-list">
-        <li>
-          <span class="spacing-layer"
-            >最小铜宽 · {{ widthResult.layerName }}（{{ widthResult.kind }}）</span
-          >
-          <span class="spacing-dist">{{ formatMm(widthResult.width) }} mm</span>
+      <ul v-if="widthResults.length > 0" class="spacing-list">
+        <li v-for="r in widthResults" :key="r.layerId">
+          <span class="spacing-layer" :title="r.layerName">
+            {{ r.layerName }}<template v-if="r.hit">（{{ r.hit.kind }}）</template>
+          </span>
+          <span v-if="r.hit" class="spacing-dist">{{ formatMm(r.hit.width) }} mm</span>
+          <span v-else class="spacing-none" title="该层仅有铺铜或无可测铜图元">—</span>
         </li>
       </ul>
-      <div v-else-if="widthComputed" class="empty">该网络未找到可测量的铜图元</div>
-      <div v-else class="hint">
-        点击后将统计该网络中走线、圆弧线宽与焊盘尺寸的最小值（铺铜不参与）。
+      <div v-if="widthComputed && widthResults.length === 0" class="empty">该网络未找到所在铜层</div>
+      <div v-else-if="widthComputed" class="hint">
+        已在 3D 图中用黄色准星标出各层最小铜宽位置（隐藏图层不显示标记）。
+      </div>
+      <div v-if="!widthComputed" class="hint">
+        点击后逐层统计该网络走线、圆弧线宽与焊盘尺寸的最小值，并在图中标记位置（铺铜不参与）。
       </div>
     </div>
 

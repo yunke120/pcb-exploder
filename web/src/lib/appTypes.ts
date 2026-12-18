@@ -33,6 +33,15 @@ export interface MergedNet {
   totalCount: number
 }
 
+/** 单网络最小铜宽在 3D 视图中的位置标记 */
+export interface WidthMark {
+  layerId: string
+  width: number
+  x: number
+  y: number
+  kind: string
+}
+
 /** 用于 3D 视图中标注最小间距的结果（含两网络各自的颜色） */
 export interface SpacingMark {
   layerId: string

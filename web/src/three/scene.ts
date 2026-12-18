@@ -8,7 +8,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { GlobalBox } from '../lib/geometry'
-import type { LayerItem, SpacingMark } from '../lib/appTypes'
+import type { LayerItem, SpacingMark, WidthMark } from '../lib/appTypes'
 
 export type ViewMode = 'exploded' | 'flat'
 
@@ -20,6 +20,7 @@ export interface SceneState {
   overlays: Record<string, THREE.Texture>
   g?: GlobalBox
   marks: SpacingMark[]
+  widthMarks: WidthMark[]
   viewMode: ViewMode
 }
 
@@ -101,6 +102,8 @@ interface LabelEntry {
   pos: THREE.Vector3
   el: HTMLDivElement
   center: boolean
+  /** 屏幕像素偏移（用于让标签避开标记点） */
+  offsetY?: number
 }
 
 function makeLabelEl(center: boolean): HTMLDivElement {
@@ -220,18 +223,19 @@ export function createBoardScene(host: HTMLElement): BoardScene {
       texMesh.position.set(0, 0, 0.001)
       group.add(texMesh)
 
-      // 选中网络的高亮叠加层（每个网络一种颜色，叠加混合）
-      const overlayTextures = Object.entries(state.overlays)
-        .filter(([k]) => k.startsWith(item.id + '::'))
-        .map(([, t]) => t)
-      overlayTextures.forEach((overlay, k) => {
+      // 网络高亮（叠加混合）与孤立铜高亮（正常混合，鲜红色覆盖保证醒目）
+      const overlayEntries = Object.entries(state.overlays).filter(([k]) =>
+        k.startsWith(item.id + '::'),
+      )
+      overlayEntries.forEach(([key, overlay], k) => {
+        const alert = key.endsWith('::__isolated__')
         const geo = new THREE.PlaneGeometry(planeW, planeH)
         const mat = new THREE.MeshBasicMaterial({
           map: overlay,
           transparent: true,
           side: THREE.DoubleSide,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
+          blending: alert ? THREE.NormalBlending : THREE.AdditiveBlending,
           toneMapped: false,
         })
         const mesh = new THREE.Mesh(geo, mat)
@@ -265,6 +269,57 @@ export function createBoardScene(host: HTMLElement): BoardScene {
 
       content.add(group)
     })
+
+    // 单网络最小铜宽位置标记（黄色准星 + 宽度标签）
+    if (state.g) {
+      for (const mark of state.widthMarks) {
+        const idx = ordered.findIndex((i) => i.id === mark.layerId)
+        if (idx < 0) continue
+        const placement = placements[idx]
+        if (!placement) continue
+        const p = boardToPlane(mark.x, mark.y, state.g, planeW, planeH)
+        const wx = placement.x + p.x * placement.scale
+        const wy = placement.y + p.y * placement.scale
+        const zz = placement.z + 0.004
+        const r = 0.014
+        const mat = new THREE.MeshBasicMaterial({
+          color: '#ffd400',
+          transparent: true,
+          opacity: 1,
+          depthTest: false,
+          toneMapped: false,
+          side: THREE.DoubleSide,
+        })
+        const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.45, r, 16), mat)
+        ring.position.set(wx, wy, zz)
+        content.add(ring)
+        const ch = new THREE.Mesh(new THREE.PlaneGeometry(r * 2.6, r * 0.2), mat)
+        ch.position.set(wx, wy, zz + 0.0002)
+        content.add(ch)
+        const cv = new THREE.Mesh(new THREE.PlaneGeometry(r * 0.2, r * 2.6), mat)
+        cv.position.set(wx, wy, zz + 0.0002)
+        content.add(cv)
+        // 宽度标签
+        const el = makeLabelEl(true)
+        el.style.whiteSpace = 'nowrap'
+        el.style.fontSize = '11px'
+        el.style.fontFamily = 'Menlo, Consolas, monospace'
+        el.style.fontWeight = '700'
+        el.style.color = '#1a1400'
+        el.style.background = '#ffd400'
+        el.style.padding = '2px 7px'
+        el.style.borderRadius = '4px'
+        el.style.boxShadow = '0 1px 4px rgba(0,0,0,0.5)'
+        el.textContent = `${mark.width.toFixed(3)} mm`
+        labelLayer.appendChild(el)
+        labels.push({
+          pos: new THREE.Vector3(wx, wy, zz + 0.002),
+          el,
+          center: true,
+          offsetY: -18,
+        })
+      }
+    }
 
     // 最小间距标注（最近点连线 + 距离标签）
     if (state.g) {
@@ -331,7 +386,7 @@ export function createBoardScene(host: HTMLElement): BoardScene {
       }
       l.el.style.display = ''
       const x = (projected.x * 0.5 + 0.5) * w
-      const y = (-projected.y * 0.5 + 0.5) * h
+      const y = (-projected.y * 0.5 + 0.5) * h + (l.offsetY ?? 0)
       // center=false：元素左上角对准锚点（drei Html 默认行为）
       l.el.style.transform = `translate(${x}px, ${y}px)${l.center ? ' translate(-50%, -50%)' : ''}`
     }
