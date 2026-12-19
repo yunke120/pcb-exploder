@@ -500,7 +500,7 @@ func TestRunChecksReconstructedNegativeCopperAtBoardEdge(t *testing.T) {
 	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I")}}
 	report:=Run(design,Rules{Name:"test",MinCopperToBoardEdgeMM:0.2})
 	found:=false
-	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-COPPER-TO-BOARD-EDGE" { found=true; if f.ActualMM>1e-6 { t.Fatalf("copper touching board edge should have zero clearance: %+v",f) } } }
+	for _,f:=range report.Findings { if f.Rule=="PCB-COPPER-OUTSIDE-BOARD" { found=true; if f.ActualMM>1e-6 { t.Fatalf("copper touching board edge should have zero clearance: %+v",f) } } }
 	if !found { t.Fatalf("expected negative-plane board edge finding: %+v",report.Findings) }
 }
 
