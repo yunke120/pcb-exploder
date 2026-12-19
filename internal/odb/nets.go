@@ -52,6 +52,85 @@ type box struct {
 // gridCell 空间网格键（替代 fmt.Sprintf 字符串键，避免热点循环里反复分配）。
 type gridCell struct{ x, y int }
 
+// pointSegmentDistance 返回点到有限线段的最短距离。
+func pointSegmentDistance(px, py, ax, ay, bx, by float64) float64 {
+	dx, dy := bx-ax, by-ay
+	l2 := dx*dx + dy*dy
+	if l2 <= 1e-24 {
+		return math.Hypot(px-ax, py-ay)
+	}
+	t := ((px-ax)*dx + (py-ay)*dy) / l2
+	t = math.Max(0, math.Min(1, t))
+	return math.Hypot(px-(ax+t*dx), py-(ay+t*dy))
+}
+
+func orient2D(ax, ay, bx, by, cx, cy float64) float64 {
+	return (bx-ax)*(cy-ay) - (by-ay)*(cx-ax)
+}
+
+func segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy float64) bool {
+	const eps = 1e-12
+	o1 := orient2D(ax, ay, bx, by, cx, cy)
+	o2 := orient2D(ax, ay, bx, by, dx, dy)
+	o3 := orient2D(cx, cy, dx, dy, ax, ay)
+	o4 := orient2D(cx, cy, dx, dy, bx, by)
+	if ((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps)) &&
+		((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps)) {
+		return true
+	}
+	if math.Abs(o1) <= eps && pointSegmentDistance(cx, cy, ax, ay, bx, by) <= eps { return true }
+	if math.Abs(o2) <= eps && pointSegmentDistance(dx, dy, ax, ay, bx, by) <= eps { return true }
+	if math.Abs(o3) <= eps && pointSegmentDistance(ax, ay, cx, cy, dx, dy) <= eps { return true }
+	if math.Abs(o4) <= eps && pointSegmentDistance(bx, by, cx, cy, dx, dy) <= eps { return true }
+	return false
+}
+
+// segmentDistance 两条有限线段的最短距离，包含交叉、T 形连接和共线重叠。
+func segmentDistance(ax, ay, bx, by, cx, cy, dx, dy float64) float64 {
+	if segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+		return 0
+	}
+	return math.Min(
+		math.Min(pointSegmentDistance(ax, ay, cx, cy, dx, dy), pointSegmentDistance(bx, by, cx, cy, dx, dy)),
+		math.Min(pointSegmentDistance(cx, cy, ax, ay, bx, by), pointSegmentDistance(dx, dy, ax, ay, bx, by)),
+	)
+}
+
+// segmentTouchesSurface 检查中心线是否进入或穿过 Surface 铜区。
+// 除端点/中点外还检查轮廓边相交，避免长线段跨过窄铜区时被固定采样漏掉。
+func segmentTouchesSurface(f *OdbFeature, ax, ay, bx, by float64) bool {
+	if pointInSurface(f, ax, ay) || pointInSurface(f, bx, by) ||
+		pointInSurface(f, (ax+bx)/2, (ay+by)/2) {
+		return true
+	}
+	check := func(poly [][]float64) bool {
+		if len(poly) < 2 { return false }
+		for i := range poly {
+			j := (i + 1) % len(poly)
+			if segmentsIntersect(ax, ay, bx, by, poly[i][0], poly[i][1], poly[j][0], poly[j][1]) {
+				return true
+			}
+		}
+		return false
+	}
+	if check(f.Poly) { return true }
+	for _, hole := range f.Holes {
+		if check(hole) { return true }
+	}
+	return false
+}
+
+// featureTraceRadius 返回走线/圆弧的铜半宽；符号缺失时返回 0，不猜测尺寸。
+func featureTraceRadius(f *OdbFeature, symbols map[int]OdbSymbol) float64 {
+	sym, ok := symbols[f.Symbol]
+	if !ok { return 0 }
+	w := math.Min(sym.W, sym.H)
+	if sym.D != nil { w = *sym.D }
+	if w <= 0 || math.IsNaN(w) || math.IsInf(w, 0) { return 0 }
+	return w / 2
+}
+
+
 // countMap 保序计数器：复刻 JS Map 的插入序（众数平票时先插入者胜）。
 type countMap struct {
 	order []int
@@ -315,6 +394,40 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 			}
 		}
 	}
+	// 2a-2) 走线中心线相交/接触：补齐端点规则无法识别的 X 形交叉、T 形连接。
+	// 采用按 minX 排序的 sweep-and-prune，先用铜宽扩张后的 AABB 剔除大部分不相交线段。
+	type traceBox struct {
+		fi int
+		minX, minY, maxX, maxY float64
+		r float64
+	}
+	traceBoxes := make([]traceBox, 0)
+	for i := range feats {
+		f := &feats[i]
+		if f.Kind != "line" || f.Polarity == "N" || f.X1 == nil || f.Y1 == nil || f.X2 == nil || f.Y2 == nil {
+			continue
+		}
+		r := featureTraceRadius(f, layer.Symbols)
+		traceBoxes = append(traceBoxes, traceBox{
+			fi: i,
+			minX: math.Min(*f.X1, *f.X2)-r, minY: math.Min(*f.Y1, *f.Y2)-r,
+			maxX: math.Max(*f.X1, *f.X2)+r, maxY: math.Max(*f.Y1, *f.Y2)+r, r: r,
+		})
+	}
+	sort.Slice(traceBoxes, func(i, j int) bool { return traceBoxes[i].minX < traceBoxes[j].minX })
+	for i := 0; i < len(traceBoxes); i++ {
+		a := traceBoxes[i]
+		fa := &feats[a.fi]
+		for j := i+1; j < len(traceBoxes) && traceBoxes[j].minX <= a.maxX; j++ {
+			b := traceBoxes[j]
+			if b.minY > a.maxY || b.maxY < a.minY { continue }
+			fb := &feats[b.fi]
+			if segmentDistance(*fa.X1, *fa.Y1, *fa.X2, *fa.Y2, *fb.X1, *fb.Y1, *fb.X2, *fb.Y2) <= a.r+b.r+1e-9 {
+				union(a.fi, b.fi)
+			}
+		}
+	}
+
 	// 2b) 图元落在铜箔内部 → 与该铜箔同网（焊盘中心 / 走线中心线采样点）
 	for i := range feats {
 		sf := &feats[i]
@@ -340,13 +453,13 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 					joined = true
 				}
 			} else if isTrace(g) {
-				for _, sp := range tracePts[j] {
-					if sp[0] < bx.minX || sp[0] > bx.maxX || sp[1] < bx.minY || sp[1] > bx.maxY {
-						continue
-					}
-					if pointInSurface(sf, sp[0], sp[1]) {
-						joined = true
-						break
+				if g.Kind == "line" && g.X1 != nil && g.Y1 != nil && g.X2 != nil && g.Y2 != nil {
+					joined = segmentTouchesSurface(sf, *g.X1, *g.Y1, *g.X2, *g.Y2)
+				} else {
+					// 圆弧仍使用采样；其方向/长弧语义需先确认 ODB++ 记录字段后再替换。
+					for _, sp := range tracePts[j] {
+						if sp[0] < bx.minX || sp[0] > bx.maxX || sp[1] < bx.minY || sp[1] > bx.maxY { continue }
+						if pointInSurface(sf, sp[0], sp[1]) { joined = true; break }
 					}
 				}
 			}
