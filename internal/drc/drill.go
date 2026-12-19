@@ -78,8 +78,10 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 					findings=append(findings,Finding{ID:fmt.Sprintf("DRC-ANNULAR-COVERAGE-%s-%d",drill.Name,holeIndex),Severity:"warning",Rule:"PCB-ANNULAR-RING-COVERAGE",Layer:drill.Name,X:value(hole.X),Y:value(hole.Y),Message:"镀铜孔跨层范围内未找到同心正极性铜焊盘，无法计算孔环"})
 				}
 			}
-			if typ=="plated" && len(holeNets)>1 && rules.CheckNetConflicts {
-				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-NET-CONFLICT-%s-%d",drill.Name,holeIndex),Severity:"error",Rule:"PCB-DRILL-NET-CONFLICT",Layer:drill.Name,NetA:firstSorted(holeNets),Message:"同一镀铜钻孔被多个 EDA FID H/铜焊盘网络归属："+strings.Join(sortedKeys(holeNets),", "),X:value(hole.X),Y:value(hole.Y)})
+			if typ=="plated" && len(holeNets)>1 {
+				severity:="warning"
+				if rules.CheckNetConflicts { severity="error" }
+				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-NET-CONFLICT-%s-%d",drill.Name,holeIndex),Severity:severity,Rule:"PCB-DRILL-NET-CONFLICT",Layer:drill.Name,NetA:firstSorted(holeNets),Message:"同一镀铜钻孔被多个 EDA FID H/铜焊盘网络归属，后续孔到铜判定跳过："+strings.Join(sortedKeys(holeNets),", "),X:value(hole.X),Y:value(hole.Y)})
 			}
 			if rules.MinDrillToCopperClearanceMM<=0 { continue }
 			if typ=="plated" && len(holeNets)>1 { continue }
