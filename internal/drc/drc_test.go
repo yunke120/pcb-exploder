@@ -755,3 +755,14 @@ func TestRunReportsNegativeCopperComponentNetConflict(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="ODB-COPPER-NET-CONFLICT" && f.Layer=="plane" { return } }
 	t.Fatalf("expected negative copper component net conflict: %+v",report.Findings)
 }
+
+func TestRunChecksPlatedDrillAgainstPLNAssignedNegativePlane(t *testing.T) {
+	rowTop,rowPlane:=1,2
+	drill:=odb.OdbLayer{Name:"pth",Type:"DRILL",StartName:"top",EndName:"plane",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(5)}}}
+	nets:=[]odb.Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}
+	top:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&rowTop,Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)}},Nets:&nets}
+	plane:=odb.OdbLayer{Name:"plane",Type:"POWER_GROUND",Row:&rowPlane,Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]odb.OdbCopperComponent{{Index:0,NetName:"HV_BUS",NetNames:[]string{"HV_BUS"},Contours:[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I")}}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,top,plane}},Rules{Name:"test",MinDrillToCopperClearanceMM:0.2})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" && f.Layer=="plane" { if f.ActualMM!=0 || f.NetA!="HV_BUS" || f.NetB!="GND" { t.Fatalf("unexpected PTH-to-plane finding: %+v",f) }; return } }
+	t.Fatalf("expected plated drill conflict with different-net plane copper: %+v",report.Findings)
+}
