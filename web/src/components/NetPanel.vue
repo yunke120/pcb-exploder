@@ -10,6 +10,7 @@ import { usePersistentOpen } from '../composables/usePersistentOpen'
 const props = defineProps<{
   mergedNets: MergedNet[]
   conflicts: { layerName: string; netNames: string[]; primitiveCount: number }[]
+  shortCircuits: { drillLayer: string; x: number; y: number; netNames: string[]; layers: string[] }[]
   selected: Set<string>
   /** 每个网络 key 对应的高亮颜色 */
   colors: Record<string, string>
@@ -63,7 +64,7 @@ function formatMm(v: number): string {
 
 <template>
   <Collapsible
-    v-if="totalNets > 0 || conflicts.length > 0"
+    v-if="totalNets > 0 || conflicts.length > 0 || shortCircuits.length > 0"
     title="网络高亮"
     :badge="selectedCount > 0 ? `已选 ${selectedCount}` : `${totalNets}`"
     :open="netPanel.open.value"
@@ -80,6 +81,15 @@ function formatMm(v: number): string {
       <ul>
         <li v-for="(c, i) in conflicts" :key="`${c.layerName}-${i}`">
           {{ c.layerName }}：{{ c.netNames.join(' / ') }}（{{ c.primitiveCount }} 个图元）
+        </li>
+      </ul>
+    </div>
+
+    <div v-if="shortCircuits.length > 0" class="hint" role="alert">
+      <strong>检测到 {{ shortCircuits.length }} 处跨层短路</strong>：由镀铜钻孔连接了不同网名的铜层。3D 视图已在相关铜层标出红色定位标记。
+      <ul>
+        <li v-for="(s, i) in shortCircuits" :key="`${s.drillLayer}-${i}`">
+          {{ s.drillLayer }}：{{ s.netNames.join(' / ') }}；X={{ formatMm(s.x) }} mm，Y={{ formatMm(s.y) }} mm；{{ s.layers.join(' ↔ ') }}
         </li>
       </ul>
     </div>

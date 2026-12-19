@@ -32,6 +32,12 @@ export interface OdbFeature {
   y2?: number
   cx?: number
   cy?: number
+  rotation?: number
+  mirror?: boolean
+  arcCw?: boolean
+  dcode?: number
+  attributes?: Record<string, string>
+  drillType?: string
   poly?: number[][] // 外轮廓点 [x,y] mm
   holes?: number[][][] // 内孔轮廓
 }
@@ -41,6 +47,9 @@ export interface OdbLayer {
   type: string
   row: number | null
   polarity: 'POSITIVE' | 'NEGATIVE'
+  startName?: string
+  endName?: string
+  addType?: string
   meta: LayerMeta
   symbols: Record<number, OdbSymbol>
   features: OdbFeature[]
@@ -55,4 +64,28 @@ export interface OdbDesign {
   layers: OdbLayer[]
   profile?: ViewBox
   netNames: string[]
+  viaLinks?: ViaConnection[]
+  shortCircuits?: ShortCircuit[]
+}
+
+export interface ViaPadRef {
+  layerName: string
+  featureIndex: number
+  netName?: string
+}
+export interface ViaConnection {
+  drillLayer: string
+  drillType: string
+  x: number
+  y: number
+  startLayer: string
+  endLayer: string
+  pads: ViaPadRef[]
+}
+export interface ShortCircuit {
+  drillLayer: string
+  x: number
+  y: number
+  netNames: string[]
+  pads: ViaPadRef[]
 }

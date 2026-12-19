@@ -10,6 +10,8 @@ import (
 var (
 	reSymDef   = regexp.MustCompile(`^\$(\d+)\s+(.+)$`)
 	reLayerClr = regexp.MustCompile(`(?i)Layer_Color\s*=\s*(\d+)`)
+	reAttrName = regexp.MustCompile(`^@(\d+)\s+(\S+)`)
+	reAttrText = regexp.MustCompile(`^&(\d+)\s+(.*)$`)
 )
 
 // parseLayerColor 对应 odb.ts 的 parseLayerColor（odb.ts:202）。

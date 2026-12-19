@@ -197,43 +197,6 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		}
 		return nil
 	}
-	// 走线中心线采样点（用于判断走线是否“穿过”铜箔内部）
-	traceSamples := func(f *OdbFeature) [][2]float64 {
-		if f.X1 == nil {
-			return nil
-		}
-		if f.Kind == "line" {
-			x0, y0, x1, y1 := *f.X1, *f.Y1, *f.X2, *f.Y2
-			length := math.Hypot(x1-x0, y1-y0)
-			steps := int(math.Max(1, math.Min(48, math.Ceil(length/1.5))))
-			pts := make([][2]float64, 0, steps+1)
-			for s := 0; s <= steps; s++ {
-				t := float64(s) / float64(steps)
-				pts = append(pts, [2]float64{x0 + (x1-x0)*t, y0 + (y1-y0)*t})
-			}
-			return pts
-		}
-		if f.Kind == "arc" && f.Cx != nil {
-			r := math.Hypot(*f.X1-*f.Cx, *f.Y1-*f.Cy)
-			a1 := math.Atan2(*f.Y1-*f.Cy, *f.X1-*f.Cx)
-			a2 := math.Atan2(*f.Y2-*f.Cy, *f.X2-*f.Cx)
-			da := a2 - a1
-			for da > math.Pi {
-				da -= 2 * math.Pi
-			}
-			for da < -math.Pi {
-				da += 2 * math.Pi
-			}
-			const steps = 24
-			pts := make([][2]float64, 0, steps+1)
-			for s := 0; s <= steps; s++ {
-				a := a1 + (da*float64(s))/steps
-				pts = append(pts, [2]float64{*f.Cx + math.Cos(a)*r, *f.Cy + math.Sin(a)*r})
-			}
-			return pts
-		}
-		return nil
-	}
 
 	// ---- 1) 焊盘：种子点中心匹配直接绑定网名 ----
 	const sc = 1.0 // mm，种子网格粒度
@@ -291,32 +254,22 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 			continue
 		}
 		if f.Kind == "pad" && f.X != nil {
-			featBox[i] = box{minX: *f.X, minY: *f.Y, maxX: *f.X, maxY: *f.Y}
+			if sym, ok := layer.Symbols[f.Symbol]; ok { featBox[i] = padBounds(*f, sym) } else { featBox[i] = box{minX:*f.X,minY:*f.Y,maxX:*f.X,maxY:*f.Y} }
 			continue
 		}
 		ends := traceEnds(f)
 		if len(ends) > 0 {
 			bx := box{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
-			for _, e := range ends {
-				bx.minX = math.Min(bx.minX, e[0])
-				bx.minY = math.Min(bx.minY, e[1])
-				bx.maxX = math.Max(bx.maxX, e[0])
-				bx.maxY = math.Max(bx.maxY, e[1])
-			}
-			const m = 0.5 // 线宽余量
-			featBox[i] = box{minX: bx.minX - m, minY: bx.minY - m, maxX: bx.maxX + m, maxY: bx.maxY + m}
+			points := ends
+			if f.Kind == "arc" { if arc := arcPolyline(f, layer.Symbols); len(arc)>0 { points=arc } }
+			for _, e := range points { bx.minX=math.Min(bx.minX,e[0]); bx.minY=math.Min(bx.minY,e[1]); bx.maxX=math.Max(bx.maxX,e[0]); bx.maxY=math.Max(bx.maxY,e[1]) }
+			r := featureTraceRadius(f, layer.Symbols)
+			featBox[i] = box{minX: bx.minX-r, minY: bx.minY-r, maxX: bx.maxX+r, maxY: bx.maxY+r}
 			continue
 		}
 		featBox[i] = box{minX: math.Inf(1), minY: math.Inf(1), maxX: math.Inf(-1), maxY: math.Inf(-1)}
 	}
 
-	// 走线中心线采样点与各 surface 无关，预计算一次，避免在 2b 双层循环中重复生成。
-	tracePts := make([][][2]float64, n)
-	for i := range feats {
-		if isTrace(&feats[i]) {
-			tracePts[i] = traceSamples(&feats[i])
-		}
-	}
 
 	// ---- 2) 连通图（并查集） ----
 	const pc = 0.5 // mm，端点网格粒度
@@ -327,12 +280,8 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 	}
 	for i := range feats {
 		f := &feats[i]
-		if f.Kind == "pad" && f.X != nil {
-			addPoint(*f.X, *f.Y, i)
-		} else if isTrace(f) {
-			for _, e := range traceEnds(f) {
-				addPoint(e[0], e[1], i)
-			}
+		if isTrace(f) && f.Polarity != "N" {
+			for _, e := range traceEnds(f) { addPoint(e[0], e[1], i) }
 		}
 	}
 
@@ -377,16 +326,9 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 							continue
 						}
 						g := &feats[j]
-						if g.Kind == "pad" && g.X != nil {
-							if math.Hypot(*g.X-x, *g.Y-y) <= endTol {
-								union(i, j)
-							}
-						} else if isTrace(g) {
+						if isTrace(g) && g.Polarity != "N" {
 							for _, ge := range traceEnds(g) {
-								if math.Hypot(ge[0]-x, ge[1]-y) <= endTol {
-									union(i, j)
-									break
-								}
+								if math.Hypot(ge[0]-x, ge[1]-y) <= endTol { union(i, j); break }
 							}
 						}
 					}
@@ -428,44 +370,75 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		}
 	}
 
-	// 2b) 图元落在铜箔内部 → 与该铜箔同网（焊盘中心 / 走线中心线采样点）
+	// 2a-3) 焊盘实际外形连接：线段/圆弧触碰焊盘铜形状才建立连接。
+	// 使用焊盘轮廓和线宽膨胀判定；Donut 的内孔作为独立负轮廓保留。
+	padIdxs := make([]int, 0)
+	for i := range feats { if feats[i].Kind == "pad" && feats[i].Polarity != "N" && feats[i].X != nil { padIdxs = append(padIdxs, i) } }
+	traceIdxs := make([]int, 0)
+	tracePaths := make(map[int][][2]float64)
+	for i := range feats {
+		f := &feats[i]
+		if f.Polarity == "N" { continue }
+		if f.Kind == "line" && f.X1 != nil && f.Y1 != nil && f.X2 != nil && f.Y2 != nil {
+			traceIdxs = append(traceIdxs, i)
+			tracePaths[i] = [][2]float64{{*f.X1,*f.Y1},{*f.X2,*f.Y2}}
+		} else if f.Kind == "arc" {
+			if p := arcPolyline(f, layer.Symbols); len(p) >= 2 { traceIdxs = append(traceIdxs, i); tracePaths[i] = p }
+		}
+	}
+	for _, pi := range padIdxs {
+		pad := &feats[pi]
+		sym, ok := layer.Symbols[pad.Symbol]; if !ok { continue }
+		for _, ti := range traceIdxs {
+			path := tracePaths[ti]
+			if len(path)==0 { continue }
+			radius := featureTraceRadius(&feats[ti], layer.Symbols)
+			if padTouchesPolyline(*pad, sym, path, radius) { union(pi, ti) }
+		}
+	}
+	// 焊盘之间也按真实轮廓接触判断，避免只凭中心点距离造成误连。
+	for a := 0; a < len(padIdxs); a++ {
+		ia := padIdxs[a]; sa, oka := layer.Symbols[feats[ia].Symbol]; if !oka { continue }
+		for b := a+1; b < len(padIdxs); b++ {
+			ib := padIdxs[b]; sb, okb := layer.Symbols[feats[ib].Symbol]; if !okb { continue }
+			if padTouchesPad(feats[ia], sa, feats[ib], sb) { union(ia, ib) }
+		}
+	}
+
+
+	// 2a-4) 圆弧与走线/圆弧的中段连通性。弧段先按弓高误差细分，
+	// 再计算折线段间距并计入两者实际铜半宽。
+	for ai, aidx := range traceIdxs {
+		for bi := ai+1; bi < len(traceIdxs); bi++ {
+			bidx := traceIdxs[bi]
+			if feats[aidx].Kind != "arc" && feats[bidx].Kind != "arc" { continue }
+			ra := featureTraceRadius(&feats[aidx], layer.Symbols)
+			rb := featureTraceRadius(&feats[bidx], layer.Symbols)
+			if polylineDistance(tracePaths[aidx],tracePaths[bidx]) <= ra+rb+1e-9 { union(aidx,bidx) }
+		}
+	}
+
+	// 2b) 正极性焊盘/走线/圆弧触碰正极性 Surface 铜区时建立连接。
 	for i := range feats {
 		sf := &feats[i]
-		if sf.Kind != "surface" {
-			continue
-		}
+		if sf.Kind != "surface" || sf.Polarity == "N" { continue }
 		bx := featBox[i]
 		for j := range feats {
-			if j == i {
-				continue
-			}
+			if j == i || feats[j].Polarity == "N" { continue }
 			g := &feats[j]
-			if g.Kind != "pad" && !isTrace(g) {
-				continue
-			}
+			if g.Kind != "pad" && !isTrace(g) { continue }
 			gb := featBox[j]
-			if gb.maxX < bx.minX || gb.minX > bx.maxX || gb.maxY < bx.minY || gb.minY > bx.maxY {
-				continue
-			}
+			if gb.maxX < bx.minX || gb.minX > bx.maxX || gb.maxY < bx.minY || gb.minY > bx.maxY { continue }
 			joined := false
 			if g.Kind == "pad" && g.X != nil {
-				if pointInSurface(sf, *g.X, *g.Y) {
-					joined = true
-				}
-			} else if isTrace(g) {
-				if g.Kind == "line" && g.X1 != nil && g.Y1 != nil && g.X2 != nil && g.Y2 != nil {
-					joined = segmentTouchesSurface(sf, *g.X1, *g.Y1, *g.X2, *g.Y2)
-				} else {
-					// 圆弧仍使用采样；其方向/长弧语义需先确认 ODB++ 记录字段后再替换。
-					for _, sp := range tracePts[j] {
-						if sp[0] < bx.minX || sp[0] > bx.maxX || sp[1] < bx.minY || sp[1] > bx.maxY { continue }
-						if pointInSurface(sf, sp[0], sp[1]) { joined = true; break }
-					}
-				}
+				if sym, ok := layer.Symbols[g.Symbol]; ok { joined = padTouchesSurface(*g, sym, sf) }
+			} else if g.Kind == "line" && g.X1 != nil && g.Y1 != nil && g.X2 != nil && g.Y2 != nil {
+				joined = segmentTouchesSurfaceWithRadius(sf, *g.X1, *g.Y1, *g.X2, *g.Y2, featureTraceRadius(g, layer.Symbols))
+			} else if g.Kind == "arc" {
+				path := arcPolyline(g, layer.Symbols)
+				for k:=0;k+1<len(path);k++ { if segmentTouchesSurfaceWithRadius(sf,path[k][0],path[k][1],path[k+1][0],path[k+1][1],featureTraceRadius(g, layer.Symbols)) { joined=true; break } }
 			}
-			if joined {
-				union(i, j)
-			}
+			if joined { union(i,j) }
 		}
 	}
 

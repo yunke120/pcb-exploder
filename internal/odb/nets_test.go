@@ -138,3 +138,72 @@ func TestComputeOdbNetsKeepsSingleNetNameAcrossComponent(t *testing.T) {
 		t.Fatalf("all connected primitives should inherit the single netref, got %#v", nets[0].PrimitiveIdxs)
 	}
 }
+
+
+func TestPadShapeTraceContactRespectsDonutHole(t *testing.T) {
+	sym:=OdbSymbol{Kind:"donut",W:4,H:4,D:fp(4),Inner:fp(2)}
+	pad:=OdbFeature{Kind:"pad",X:fp(0),Y:fp(0)}
+	if padTouchesPolyline(pad,sym,[][2]float64{{-0.5,0},{0.5,0}},0.1) { t.Fatal("trace inside donut hole must not connect") }
+	if !padTouchesPolyline(pad,sym,[][2]float64{{0.9,0},{1.1,0}},0.1) { t.Fatal("trace touching donut inner ring should connect") }
+}
+func TestPadShapeRotationAndRectEdge(t *testing.T) {
+	sym:=OdbSymbol{Kind:"rect",W:4,H:1}; pad:=OdbFeature{Kind:"pad",X:fp(0),Y:fp(0),Rotation:fp(90)}
+	if !padTouchesPolyline(pad,sym,[][2]float64{{0,1.8},{0,2.2}},0.05) { t.Fatal("rotated rectangular pad should connect at long edge") }
+	if padTouchesPolyline(pad,sym,[][2]float64{{1.8,0},{2.2,0}},0.05) { t.Fatal("trace outside rotated rectangle should not connect") }
+}
+func TestParseMatrixDrillSpan(t *testing.T) {
+	m:=parseMatrix("STEP {\nNAME=pcb\n}\nLAYER {\nROW=1\nTYPE=SIGNAL\nNAME=top\n}\nLAYER {\nROW=2\nTYPE=DRILL\nNAME=via1\nSTART_NAME=top\nEND_NAME=bottom\n}\nLAYER {\nROW=3\nTYPE=SIGNAL\nNAME=bottom\n}")
+	if len(m)!=3||m[1].StartName!="top"||m[1].EndName!="bottom" { t.Fatalf("drill span not parsed: %#v",m) }
+}
+func TestParseFeatureDrillAttribute(t *testing.T) {
+	p:=parseFeatures("$0 r20\n@0 .drill\nP 0 0 0 P 1 0;0=2;ID=9")
+	if len(p.features)!=1||p.features[0].DrillType!="via" { t.Fatalf("drill attr not decoded: %#v",p.features) }
+}
+
+
+func TestComputeOdbNetsConnectsTraceToPadCopperOutline(t *testing.T) {
+	layer:=testLayer(
+		OdbFeature{Kind:"pad",Symbol:2,Polarity:"P",X:fp(0),Y:fp(0)},
+		testLine(0.8,0.4,2,0.4),
+	)
+	layer.Symbols[2]=OdbSymbol{Kind:"rect",W:2,H:1}
+	nets:=ComputeOdbNets(&layer,&Netlist{})
+	if len(nets)!=1 { t.Fatalf("trace touching rectangular pad edge should connect, got %#v",nets) }
+}
+func TestComputeOdbNetsDoesNotConnectTraceInsideDonutHole(t *testing.T) {
+	layer:=testLayer(
+		OdbFeature{Kind:"pad",Symbol:2,Polarity:"P",X:fp(0),Y:fp(0)},
+		testLine(-0.5,0,0.5,0),
+	)
+	layer.Symbols[2]=OdbSymbol{Kind:"donut",W:4,H:4,D:fp(4),Inner:fp(2)}
+	nets:=ComputeOdbNets(&layer,&Netlist{})
+	if len(nets)!=2 { t.Fatalf("trace entirely in donut hole must remain disconnected, got %#v",nets) }
+}
+func TestComputeOdbNetsConnectsArcMidpointToTrace(t *testing.T) {
+	arc:=OdbFeature{Kind:"arc",Symbol:1,Polarity:"P",X1:fp(1),Y1:fp(0),X2:fp(0),Y2:fp(1),Cx:fp(0),Cy:fp(0)}
+	line:=testLine(0.65,0.65,0.85,0.85)
+	layer:=testLayer(arc,line)
+	nets:=ComputeOdbNets(&layer,&Netlist{})
+	if len(nets)!=1 { t.Fatalf("trace touching arc midpoint should connect, got %#v",nets) }
+}
+func TestBuildViaConnectivityAndCrossLayerShort(t *testing.T) {
+	padTop:=OdbFeature{Kind:"pad",Symbol:1,Polarity:"P",X:fp(1),Y:fp(2)}
+	padBottom:=OdbFeature{Kind:"pad",Symbol:1,Polarity:"P",X:fp(1),Y:fp(2)}
+	top:=OdbLayer{Name:"top",Type:"SIGNAL",Features:[]OdbFeature{padTop},Nets:&[]Net{{ID:0,Name:"VIN",PrimitiveIdxs:[]int{0},Explicit:true}}}
+	bottom:=OdbLayer{Name:"bottom",Type:"SIGNAL",Features:[]OdbFeature{padBottom},Nets:&[]Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}}
+	drill:=OdbLayer{Name:"via1",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{Kind:"pad",X:fp(1),Y:fp(2),DrillType:"via"}}}
+	copper:=[]MatrixLayer{{Name:"top",Type:"SIGNAL",Row:1},{Name:"bottom",Type:"SIGNAL",Row:3}}
+	links,shorts:=buildViaConnectivity([]OdbLayer{top,bottom,drill},copper)
+	if len(links)!=1 || len(links[0].Pads)!=2 { t.Fatalf("expected one two-layer via link, got %#v",links) }
+	if len(shorts)!=1 || len(shorts[0].NetNames)!=2 { t.Fatalf("different net names across via must be reported as short, got %#v",shorts) }
+}
+func TestBuildViaConnectivitySkipsNonPlatedAndBackdrill(t *testing.T) {
+	pad:=OdbFeature{Kind:"pad",Symbol:1,Polarity:"P",X:fp(0),Y:fp(0)}
+	a:=OdbLayer{Name:"top",Type:"SIGNAL",Features:[]OdbFeature{pad},Nets:&[]Net{{Name:"A",PrimitiveIdxs:[]int{0},Explicit:true}}}
+	b:=OdbLayer{Name:"bottom",Type:"SIGNAL",Features:[]OdbFeature{pad},Nets:&[]Net{{Name:"A",PrimitiveIdxs:[]int{0},Explicit:true}}}
+	nonplated:=OdbLayer{Name:"npth",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{Kind:"pad",X:fp(0),Y:fp(0),DrillType:"non_plated"}}}
+	backdrill:=OdbLayer{Name:"bd",Type:"DRILL",AddType:"BACKDRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{Kind:"pad",X:fp(0),Y:fp(0),DrillType:"via"}}}
+	copper:=[]MatrixLayer{{Name:"top",Type:"SIGNAL",Row:1},{Name:"bottom",Type:"SIGNAL",Row:2}}
+	links,_:=buildViaConnectivity([]OdbLayer{a,b,nonplated,backdrill},copper)
+	if len(links)!=0 { t.Fatalf("non-plated and backdrill features must not create through connections, got %#v",links) }
+}

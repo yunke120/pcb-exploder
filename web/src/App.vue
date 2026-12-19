@@ -16,6 +16,7 @@ import { PCB_TECH_PRESETS, ASSEMBLY_TECH_PRESETS, pcbAutoSuggestions } from './l
 import { compareStackOrder } from './lib/layers'
 import { computeGlobalBox, type ViewBox, type GlobalBox } from './lib/geometry'
 import { type Net } from './lib/nets'
+import type { ShortCircuit } from './lib/odbTypes'
 import { renderOdbToTexture } from './lib/render'
 import { parseOdbRemote, type DroppedItem } from './lib/remote'
 import { minSpacing, odbNetShapes, type SpacingResult } from './lib/spacing'
@@ -32,6 +33,7 @@ import {
   type MergedNet,
   type SpacingMark,
   type WidthMark,
+  type ShortCircuitMark,
 } from './lib/appTypes'
 import * as THREE from 'three'
 
@@ -63,6 +65,9 @@ const spacingPair = ref<[string, string] | null>(null)
 // 单网络最小铜宽：仅当恰好选中 1 个网络时可获取（逐层计算并在图中标记位置）。
 const widthResults = ref<LayerWidthResult[]>([])
 const widthComputed = ref(false)
+const shortCircuits = ref<ShortCircuit[]>([])
+const shortCircuitMarks = computed<ShortCircuitMark[]>(() => shortCircuits.value.flatMap((s) => s.pads.map((p) => ({ layerId: `odb-${p.layerName}`, x: s.x, y: s.y, label: s.netNames.join(' / ') }))))
+const shortCircuitAlerts = computed(() => shortCircuits.value.map((s) => ({ ...s, layers: [...new Set(s.pads.map((p) => p.layerName))] })))
 const widthMarks = computed<WidthMark[]>(() =>
   widthResults.value.flatMap((r) =>
     r.hit
@@ -279,6 +284,7 @@ const mergedNets = computed<MergedNet[]>(() => {
 // ---- ODB++ 解析（走 Go 后端） ----
 async function handleOdb(dropped: DroppedItem[]): Promise<void> {
   const design = await parseOdbRemote(dropped)
+  shortCircuits.value = design.shortCircuits ?? []
   const renderable = design.layers.filter((l) => l.meta.renderable && l.features.length > 0)
   if (renderable.length === 0) {
     error.value = 'ODB++ 未解析出可渲染图层，请确认目录结构包含 steps/<step>/layers/<name>/features。'
@@ -692,6 +698,7 @@ watch(
         <NetPanel
           :merged-nets="mergedNets"
           :conflicts="netConflicts"
+          :short-circuits="shortCircuitAlerts"
           :selected="selectedNets"
           :colors="netColors"
           :spacing-results="spacingResults"
@@ -729,6 +736,7 @@ watch(
           :g="gbValue ?? undefined"
           :marks="spacingMarks"
           :width-marks="widthMarks"
+          :short-marks="shortCircuitMarks"
           :view-mode="viewMode"
         />
         <div v-else class="empty-hint">

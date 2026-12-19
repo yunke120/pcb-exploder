@@ -166,3 +166,11 @@ export function resolveSelectedKey(
   }
   return out
 }
+
+/** Cross-layer short-circuit marker placed on each copper layer touched by the via. */
+export interface ShortCircuitMark {
+  layerId: string
+  x: number
+  y: number
+  label: string
+}

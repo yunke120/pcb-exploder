@@ -44,6 +44,12 @@ type OdbFeature struct {
 	Y2       *float64      `json:"y2,omitempty"`
 	Cx       *float64      `json:"cx,omitempty"`
 	Cy       *float64      `json:"cy,omitempty"`
+	Rotation *float64      `json:"rotation,omitempty"`
+	Mirror bool `json:"mirror,omitempty"`
+	ArcCW bool `json:"arcCw,omitempty"`
+	DCode int `json:"dcode,omitempty"`
+	Attributes map[string]string `json:"attributes,omitempty"`
+	DrillType string `json:"drillType,omitempty"`
 	Poly     [][]float64   `json:"poly,omitempty"`   // 外轮廓点 [x,y]
 	Holes    [][][]float64 `json:"holes,omitempty"`  // 内孔轮廓
 }
@@ -73,6 +79,9 @@ type OdbLayer struct {
 	Type     string               `json:"type"`
 	Row      *int                 `json:"row"` // TS 为 number（parseInt 失败时 NaN→JSON null）
 	Polarity string               `json:"polarity"`
+	StartName string `json:"startName,omitempty"`
+	EndName string `json:"endName,omitempty"`
+	AddType string `json:"addType,omitempty"`
 	Meta     LayerMeta            `json:"meta"`
 	Symbols  map[int]OdbSymbol    `json:"symbols"`
 	Features []OdbFeature         `json:"features"`
@@ -86,6 +95,8 @@ type OdbDesign struct {
 	Layers   []OdbLayer `json:"layers"`
 	Profile  *ViewBox   `json:"profile,omitempty"`
 	NetNames []string   `json:"netNames"`
+	ViaLinks []ViaConnection `json:"viaLinks,omitempty"`
+	ShortCircuits []ShortCircuit `json:"shortCircuits,omitempty"`
 }
 
 // FileEntry 输入条目（zip 展开或目录拖入），对应 odb.ts FileEntry
@@ -93,4 +104,27 @@ type OdbDesign struct {
 type FileEntry struct {
 	Path  string
 	Bytes []byte
+}
+
+
+type ViaPadRef struct {
+	LayerName string `json:"layerName"`
+	FeatureIndex int `json:"featureIndex"`
+	NetName string `json:"netName,omitempty"`
+}
+type ViaConnection struct {
+	DrillLayer string `json:"drillLayer"`
+	DrillType string `json:"drillType"`
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	StartLayer string `json:"startLayer"`
+	EndLayer string `json:"endLayer"`
+	Pads []ViaPadRef `json:"pads"`
+}
+type ShortCircuit struct {
+	DrillLayer string `json:"drillLayer"`
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	NetNames []string `json:"netNames"`
+	Pads []ViaPadRef `json:"pads"`
 }
