@@ -69,6 +69,7 @@ export interface OdbLayer {
   copperGeometryReconstructed?: boolean
   copperGeometryApproximate?: boolean
   copperGeometryError?: string
+  netAssignmentSource?: 'eda-fid' | 'netlist-seed'
 }
 
 export interface OdbDesign {

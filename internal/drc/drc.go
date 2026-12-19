@@ -90,6 +90,12 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		report.Notes = append(report.Notes, "没有可审查的 PCB 数据")
 		return report
 	}
+	if design.EDADataError != "" {
+		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-PARSE",Severity:"warning",Rule:"ODB-EDA-DATA-PARSE",Message:"EDA connectivity data could not be parsed: "+design.EDADataError})
+	}
+	if design.EDAData != nil && len(design.EDAData.Warnings) > 0 {
+		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-WARNINGS",Severity:"warning",Rule:"ODB-EDA-DATA-WARNINGS",Message:fmt.Sprintf("EDA data contains %d incomplete or unsupported FID/metadata records; EDA-based net assignments may be incomplete",len(design.EDAData.Warnings))})
+	}
 	if rules.CheckShorts {
 		for i, s := range design.ShortCircuits {
 			x, y := s.X, s.Y
@@ -111,7 +117,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				rule = "DRC-GEOMETRY-UNSUPPORTED-NET-ATTRIBUTION"
 				message = "负极性铜区已按 step profile 与图元 P/N 极性完成布尔重建"
 				if layer.CopperGeometryApproximate { message += "（包含圆弧/焊盘/线段的多边形离散近似）" }
-				message += "；但尚未完成重建铜区的网络归属映射，因此本层暂不执行网名冲突、线宽和异网间距判定"
+				message += "；虽然已解析 EDA NET/SNT/FID 关联，但尚未将 PLN 子网与负极性背景铜连通区域建立可靠映射，因此本层暂不执行网名冲突、线宽和异网间距判定"
 			} else if layer.CopperGeometryError != "" {
 				message += layer.CopperGeometryError
 			} else {

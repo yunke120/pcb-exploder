@@ -154,3 +154,8 @@ ODB++ Surface 解析保留每条 `OB` 轮廓的岛/孔类型，支持多岛、�
 ### 负极性铜区重建（几何阶段）
 
 负极性层按 ODB++ 语义先将图元 P/N 依序合成为层压材料图像，再以 step profile 减去层压材料得到铜区。布尔引擎采用纯 Go 的 Martinez-Rueda-Feito 多边形裁剪实现，源码与 MIT 许可证保存在 `third_party`，不需要 CGO 或运行时联网。圆弧、焊盘和走线会离散成多边形，因此重建结果会标记为近似。缺少完整 profile 或遇到不支持图元时不生成铜区。当前已用于负极性层的三维几何显示；网络归属映射仍未完成，DRC 暂不对这些层给出线宽/间距通过结论。
+
+
+### EDA connectivity data
+
+现在会解析 `steps/<step>/eda/data` 中的 `LYR/NET/SNT/FID` 记录、net 属性字典和 feature 引用。正极性铜层在 EDA FID 能完整覆盖所有正极性铜图元时，优先使用显式 FID 网络归属；映射不完整或索引不匹配时整层回退到原有 netlist seed 重建，避免混合两套来源。负极性层的 `FID L` 引用会保留为 laminate feature 归属信息，但尚不能据此直接推断背景铜的网络归属。

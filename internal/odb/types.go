@@ -106,7 +106,7 @@ type OdbLayer struct {
 // OdbDesign 顶层解析结果，对应 odb.ts OdbDesign。
 type OdbDesign struct {
 	Layers   []OdbLayer `json:"layers"`
-	EDAData *EDAData `json:"edaData,omitempty"`
+	EDAData *EDAData `json:"-"`
 	EDADataError string `json:"edaDataError,omitempty"`
 	Profile  *ViewBox   `json:"profile,omitempty"`
 	ProfileContours []OdbContour `json:"-"`

@@ -459,3 +459,11 @@ func TestNegativeLayerReconstructionStillWarnsUntilNetAttributionExists(t *testi
 	if report.Summary.Errors != 0 || report.Summary.Warnings != 1 { t.Fatalf("expected only a coverage warning, got %+v",report) }
 	if report.Findings[0].Rule != "DRC-GEOMETRY-UNSUPPORTED-NET-ATTRIBUTION" { t.Fatalf("unexpected finding: %+v",report.Findings[0]) }
 }
+
+func TestRunReportsMalformedEDADataCoverageWarning(t *testing.T) {
+	design:=&odb.OdbDesign{EDAData:&odb.EDAData{Warnings:[]string{"bad FID index","unknown type"}}}
+	report:=Run(design,Rules{Name:"test"})
+	found:=false
+	for _,f:=range report.Findings { if f.Rule=="ODB-EDA-DATA-WARNINGS" { found=true } }
+	if !found { t.Fatalf("expected EDA data coverage warning, got %+v",report.Findings) }
+}
