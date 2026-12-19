@@ -13,11 +13,6 @@ func boardEdgeRulesEnabled(rules Rules) bool {
 	return false
 }
 
-func boardEdgeRequirement(netName string,rules Rules) float64 {
-	_,classRule:=netClassFor(netName,rules)
-	return math.Max(rules.MinCopperToBoardEdgeMM,classRule.MinBoardEdgeClearanceMM)
-}
-
 func boardEdgeRequirement(net string, rules Rules) float64 {
 	required := rules.MinCopperToBoardEdgeMM
 	if className := netClassName(net, rules); className != "" {
