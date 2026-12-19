@@ -111,7 +111,7 @@ function formatMm(v: number): string {
 
     <div v-if="selected.size === 1" class="spacing-box">
       <button type="button" class="btn btn--primary btn--block" @click="emit('computeMinWidth')">
-        获取铜最小宽度
+        获取最小铜尺寸
       </button>
       <ul v-if="widthResults.length > 0" class="spacing-list">
         <li v-for="r in widthResults" :key="r.layerId">
@@ -127,7 +127,7 @@ function formatMm(v: number): string {
         已在 3D 图中用黄色准星标出各层最小铜宽位置（隐藏图层不显示标记）。
       </div>
       <div v-if="!widthComputed" class="hint">
-        点击后逐层统计该网络走线、圆弧线宽与焊盘尺寸的最小值，并在图中标记位置（铺铜不参与）。
+        点击后逐层统计走线/圆弧宽度与焊盘最小尺寸，并在图中标记各类最小值位置。注意：焊盘尺寸不等同于走线宽度；铺铜局部缩颈暂不参与。
       </div>
     </div>
 
