@@ -207,3 +207,18 @@ func TestBuildViaConnectivitySkipsNonPlatedAndBackdrill(t *testing.T) {
 	links,_:=buildViaConnectivity([]OdbLayer{a,b,nonplated,backdrill},copper)
 	if len(links)!=0 { t.Fatalf("non-plated and backdrill features must not create through connections, got %#v",links) }
 }
+
+
+func TestPadTouchesPadRespectsDonutHole(t *testing.T) {
+	donut := OdbFeature{Kind:"pad",X:fp(0),Y:fp(0)}
+	innerPad := OdbFeature{Kind:"pad",X:fp(0),Y:fp(0)}
+	donutSym := OdbSymbol{Kind:"donut",W:4,H:4,D:fp(4),Inner:fp(2)}
+	innerSym := OdbSymbol{Kind:"rect",W:0.5,H:0.5}
+	if padTouchesPad(donut,donutSym,innerPad,innerSym) {
+		t.Fatal("a pad fully inside a donut hole must not connect to the annular copper")
+	}
+	nearby := OdbFeature{Kind:"pad",X:fp(1.1),Y:fp(0)}
+	if !padTouchesPad(donut,donutSym,nearby,innerSym) {
+		t.Fatal("a pad overlapping the donut copper ring should connect")
+	}
+}

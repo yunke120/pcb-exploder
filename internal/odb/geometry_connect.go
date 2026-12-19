@@ -123,8 +123,11 @@ func padTouchesPad(a OdbFeature, sa OdbSymbol, b OdbFeature, sb OdbSymbol) bool 
 		out:=make([][][]float64,len(contours)); for i,poly:=range contours { out[i]=make([][]float64,len(poly)); for j,p:=range poly { x,y:=transformPadPoint(p,pad,sym); out[i][j]=[]float64{x,y} } }; return out
 	}
 	wa,wb:=world(ca,a,sa),world(cb,b,sb)
-	// Filled-region containment, with even/odd handling for annular pads.
-	if pointInContours(wa,*b.X,*b.Y) || pointInContours(wb,*a.X,*a.Y) { return true }
+	// Filled-region containment tests vertices, not pad centers: the center of an annular pad
+	// lies in its hole and must not create a false connection to copper placed inside that hole.
+	for _, poly := range wa { for _, p := range poly { if pointInContours(wb, p[0], p[1]) { return true } } }
+	for _, poly := range wb { for _, p := range poly { if pointInContours(wa, p[0], p[1]) { return true } } }
+
 	for _,pa:=range wa { for i,p:=range pa { q:=pa[(i+1)%len(pa)]
 		for _,pb:=range wb { for j,r:=range pb { s:=pb[(j+1)%len(pb)]; if segmentsIntersect(p[0],p[1],q[0],q[1],r[0],r[1],s[0],s[1]) { return true } } }
 	} }
