@@ -56,5 +56,6 @@
   "minAnnularRingMm": 0,
   "minDrillToCopperClearanceMm": 0,
   "minSolderMaskExpansionMm": 0,
-  "minSolderMaskSliverMm": 0
+  "minSolderMaskSliverMm": 0,
+  "minSilkToMaskClearanceMm": 0
 }
