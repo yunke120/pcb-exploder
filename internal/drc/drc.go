@@ -1,0 +1,201 @@
+package drc
+
+import (
+	"fmt"
+	"math"
+	"sort"
+
+	"pcb-exploder/internal/odb"
+)
+
+type Rules struct {
+	Name                 string  `json:"name"`
+	Version              int     `json:"version"`
+	CheckShorts          bool    `json:"checkShorts"`
+	CheckNetConflicts    bool    `json:"checkNetConflicts"`
+	MinTrackWidthMM      float64 `json:"minTrackWidthMm"`
+	MinClearanceMM       float64 `json:"minClearanceMm"`
+}
+
+func DefaultRules() Rules {
+	return Rules{Name: "company", Version: 1, CheckShorts: true, CheckNetConflicts: true}
+}
+
+type Finding struct {
+	ID          string  `json:"id"`
+	Severity    string  `json:"severity"`
+	Rule        string  `json:"rule"`
+	Message     string  `json:"message"`
+	Layer       string  `json:"layer,omitempty"`
+	NetA        string  `json:"netA,omitempty"`
+	NetB        string  `json:"netB,omitempty"`
+	X           float64 `json:"x,omitempty"`
+	Y           float64 `json:"y,omitempty"`
+	ActualMM    float64 `json:"actualMm,omitempty"`
+	RequiredMM  float64 `json:"requiredMm,omitempty"`
+}
+
+type Summary struct {
+	Errors   int `json:"errors"`
+	Warnings int `json:"warnings"`
+	Info     int `json:"info"`
+}
+
+type Report struct {
+	RuleSet  string    `json:"ruleSet"`
+	Summary  Summary   `json:"summary"`
+	Findings []Finding `json:"findings"`
+	Notes    []string  `json:"notes"`
+}
+
+type primitive struct {
+	index int
+	net string
+	kind string
+	x1, y1, x2, y2 float64
+	r float64
+}
+
+func Run(design *odb.OdbDesign, rules Rules) Report {
+	report := Report{RuleSet: rules.Name, Findings: []Finding{}, Notes: []string{}}
+	if design == nil {
+		report.Notes = append(report.Notes, "没有可审查的 PCB 数据")
+		return report
+	}
+	if rules.CheckShorts {
+		for i, s := range design.ShortCircuits {
+			x, y := s.X, s.Y
+			report.Findings = append(report.Findings, Finding{
+				ID: fmt.Sprintf("DRC-SHORT-%04d", i+1), Severity: "error", Rule: "ODB-CROSS-LAYER-SHORT",
+				Message: "镀铜钻孔连接了不同网络：" + join(s.NetNames), Layer: s.DrillLayer,
+				NetA: first(s.NetNames), NetB: second(s.NetNames), X: x, Y: y,
+			})
+		}
+	}
+	for _, layer := range design.Layers {
+		if rules.CheckNetConflicts && layer.Nets != nil {
+			for _, n := range *layer.Nets {
+				if n.Conflict {
+					report.Findings = append(report.Findings, Finding{
+						ID: fmt.Sprintf("DRC-NET-CONFLICT-%s-%d", layer.Name, n.ID), Severity: "error",
+						Rule: "ODB-COPPER-NET-CONFLICT", Layer: layer.Name,
+						Message: "同一物理连通铜区域包含多个网名：" + join(n.ConflictNetNames),
+					})
+				}
+			}
+		}
+		prims := buildPrimitives(&layer)
+		if rules.MinTrackWidthMM > 0 {
+			for _, p := range prims {
+				if p.kind != "line" { continue }
+				width := 2 * p.r
+				if width+1e-9 < rules.MinTrackWidthMM {
+					report.Findings = append(report.Findings, Finding{
+						ID: fmt.Sprintf("DRC-WIDTH-%s-%d", layer.Name, p.index), Severity: "error",
+						Rule: "PCB-MIN-TRACK-WIDTH", Layer: layer.Name, NetA: p.net,
+						Message: fmt.Sprintf("走线宽度 %.4f mm 小于规则要求 %.4f mm", width, rules.MinTrackWidthMM),
+						X: (p.x1+p.x2)/2, Y: (p.y1+p.y2)/2, ActualMM: width, RequiredMM: rules.MinTrackWidthMM,
+					})
+				}
+			}
+		}
+		if rules.MinClearanceMM > 0 {
+			for i := 0; i < len(prims); i++ {
+				for j := i+1; j < len(prims); j++ {
+					a, b := prims[i], prims[j]
+					if a.net == "" || b.net == "" || a.net == b.net { continue }
+					d, x, y := primitiveDistance(a, b)
+					if d+1e-9 < rules.MinClearanceMM {
+						report.Findings = append(report.Findings, Finding{
+							ID: fmt.Sprintf("DRC-CLEARANCE-%s-%d-%d", layer.Name, a.index, b.index),
+							Severity: "error", Rule: "PCB-MIN-COPPER-CLEARANCE", Layer: layer.Name,
+							NetA: a.net, NetB: b.net,
+							Message: fmt.Sprintf("异网铜间距 %.4f mm 小于规则要求 %.4f mm", d, rules.MinClearanceMM),
+							X: x, Y: y, ActualMM: d, RequiredMM: rules.MinClearanceMM,
+						})
+					}
+				}
+			}
+		}
+	}
+	sort.Slice(report.Findings, func(i, j int) bool {
+		if report.Findings[i].Severity != report.Findings[j].Severity { return severityRank(report.Findings[i].Severity) < severityRank(report.Findings[j].Severity) }
+		if report.Findings[i].Layer != report.Findings[j].Layer { return report.Findings[i].Layer < report.Findings[j].Layer }
+		return report.Findings[i].ID < report.Findings[j].ID
+	})
+	for _, f := range report.Findings {
+		switch f.Severity { case "error": report.Summary.Errors++; case "warning": report.Summary.Warnings++; default: report.Summary.Info++ }
+	}
+	if rules.MinTrackWidthMM <= 0 { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm（单位 mm）") }
+	if rules.MinClearanceMM <= 0 { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm（单位 mm）") }
+	report.Notes = append(report.Notes, "第一阶段几何间距检查覆盖焊盘与直线走线图元；圆弧、复杂焊盘外形及铺铜多边形尚未纳入该项完整几何判定。")
+	report.Notes = append(report.Notes, "线宽检查当前覆盖直线走线；载流能力、温升、压降、爬电距离和电气间隙仍需后续规则模型及设计输入。")
+	return report
+}
+
+func buildPrimitives(layer *odb.OdbLayer) []primitive {
+	netByIndex := map[int]string{}
+	if layer.Nets != nil {
+		for _, n := range *layer.Nets {
+			if n.Explicit && !n.Conflict {
+				for _, idx := range n.PrimitiveIdxs { netByIndex[idx] = n.Name }
+			}
+		}
+	}
+	out := make([]primitive, 0, len(layer.Features))
+	for i, f := range layer.Features {
+		if f.Polarity == "N" { continue }
+		s, ok := layer.Symbols[f.Symbol]
+		if !ok { continue }
+		r := math.Min(s.W, s.H)/2
+		if s.D != nil { r = *s.D/2 }
+		if r <= 0 || math.IsNaN(r) || math.IsInf(r, 0) { continue }
+		switch f.Kind {
+		case "pad":
+			if f.X != nil && f.Y != nil { out = append(out, primitive{index:i, net:netByIndex[i], kind:"pad", x1:*f.X, y1:*f.Y, x2:*f.X, y2:*f.Y, r:r}) }
+		case "line":
+			if f.X1 != nil && f.Y1 != nil && f.X2 != nil && f.Y2 != nil {
+				out = append(out, primitive{index:i, net:netByIndex[i], kind:"line", x1:*f.X1, y1:*f.Y1, x2:*f.X2, y2:*f.Y2, r:r})
+			}
+		}
+	}
+	return out
+}
+
+func primitiveDistance(a, b primitive) (float64, float64, float64) {
+	p, q := segmentClosest(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)
+	d := math.Hypot(q[0]-p[0], q[1]-p[1]) - a.r - b.r
+	if d < 0 { d = 0 }
+	return d, (p[0]+q[0])/2, (p[1]+q[1])/2
+}
+
+func segmentClosest(px, py, qx, qy, rx, ry, sx, sy float64) ([2]float64, [2]float64) {
+	// Robust endpoint/segment candidates; sufficient for pad/track clearance primitives.
+	best := math.Inf(1)
+	var bp, bq [2]float64
+	try := func(ax, ay, bx, by float64) {
+		d := math.Hypot(bx-ax, by-ay)
+		if d < best { best=d; bp=[2]float64{ax,ay}; bq=[2]float64{bx,by} }
+	}
+	pointSeg := func(x,y,x0,y0,x1,y1 float64) (float64,float64) {
+		dx,dy:=x1-x0,y1-y0; l:=dx*dx+dy*dy; t:=0.0
+		if l>0 { t=((x-x0)*dx+(y-y0)*dy)/l }
+		if t<0 {t=0}; if t>1 {t=1}
+		return x0+t*dx,y0+t*dy
+	}
+	for _, v := range [][2]float64{{px,py},{qx,qy}} { x,y:=pointSeg(v[0],v[1],rx,ry,sx,sy); try(v[0],v[1],x,y) }
+	for _, v := range [][2]float64{{rx,ry},{sx,sy}} { x,y:=pointSeg(v[0],v[1],px,py,qx,qy); try(x,y,v[0],v[1]) }
+	// Segment intersection check.
+	den := (qx-px)*(sy-ry)-(qy-py)*(sx-rx)
+	if math.Abs(den)>1e-12 {
+		t:=((rx-px)*(sy-ry)-(ry-py)*(sx-rx))/den
+		u:=((rx-px)*(qy-py)-(ry-py)*(qx-px))/den
+		if t>=0 && t<=1 && u>=0 && u<=1 { return [2]float64{px+t*(qx-px),py+t*(qy-py)}, [2]float64{px+t*(qx-px),py+t*(qy-py)} }
+	}
+	return bp,bq
+}
+
+func severityRank(s string) int { if s=="error" { return 0 }; if s=="warning" { return 1 }; return 2 }
+func first(a []string) string { if len(a)>0{return a[0]}; return "" }
+func second(a []string) string { if len(a)>1{return a[1]}; return "" }
+func join(a []string) string { out:=""; for i,v:=range a { if i>0 {out+=" / "}; out+=v }; return out }

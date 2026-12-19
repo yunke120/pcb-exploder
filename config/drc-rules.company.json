@@ -1,0 +1,8 @@
+{
+  "name": "company",
+  "version": 1,
+  "checkShorts": true,
+  "checkNetConflicts": true,
+  "minTrackWidthMm": 0,
+  "minClearanceMm": 0
+}
