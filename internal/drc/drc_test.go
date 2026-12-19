@@ -627,3 +627,23 @@ func TestRunChecksMinimumSolderMaskSliver(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-SOLDER-MASK-SLIVER" { if math.Abs(f.ActualMM-0.5)>0.03 { t.Fatalf("unexpected mask sliver: %+v",f) }; return } }
 	t.Fatalf("expected minimum mask sliver finding: %+v",report.Findings)
 }
+
+func TestRunChecksSilkscreenToMaskOpeningClearance(t *testing.T) {
+	silk:=odb.OdbLayer{Name:"top_silk",Meta:odb.LayerMeta{Kind:"topSilkscreen"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.2,H:0.2}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(4),Y1:ptr(5.8),X2:ptr(6),Y2:ptr(5.8)},
+	}}
+	mask:=odb.OdbLayer{Name:"top_mask",Meta:odb.LayerMeta{Kind:"topSolderMask"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{silk,mask}},Rules{Name:"test",MinSilkToMaskClearanceMM:0.25})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-SILK-TO-MASK-CLEARANCE" { if math.Abs(f.ActualMM-0.2)>0.03 { t.Fatalf("unexpected silk-to-mask distance: %+v",f) }; return } }
+	t.Fatalf("expected silk-to-mask opening clearance finding: %+v",report.Findings)
+}
+
+func TestRunWarnsForUnsupportedSilkscreenTextFeatures(t *testing.T) {
+	silk:=odb.OdbLayer{Name:"top_silk",Meta:odb.LayerMeta{Kind:"topSilkscreen"},SourceFeatureCount:3,Features:[]odb.OdbFeature{{Kind:"line",Polarity:"P"}}}
+	mask:=odb.OdbLayer{Name:"top_mask",Meta:odb.LayerMeta{Kind:"topSolderMask"}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{silk,mask}},Rules{Name:"test",MinSilkToMaskClearanceMM:0.2})
+	for _,f:=range report.Findings { if f.Rule=="PCB-SILK-GEOMETRY-COVERAGE" { return } }
+	t.Fatalf("expected unsupported silk feature coverage warning: %+v",report.Findings)
+}
