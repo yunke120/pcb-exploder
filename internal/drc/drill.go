@@ -52,6 +52,7 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 				matchedPads:=map[string]map[int]bool{}
 				matchedPadCount:=0
 			if typ=="plated" {
+				for _,name:=range drillHoleFeatureNetNames(design.EDAData,drill.Name,hole.SourceIndex) { holeNets[name]=true }
 				for _,cl:=range span {
 					if strings.EqualFold(strings.TrimSpace(cl.layer.Polarity),"NEGATIVE") { continue }
 					for fi,pad:=range cl.layer.Features {
@@ -77,7 +78,11 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 					findings=append(findings,Finding{ID:fmt.Sprintf("DRC-ANNULAR-COVERAGE-%s-%d",drill.Name,holeIndex),Severity:"warning",Rule:"PCB-ANNULAR-RING-COVERAGE",Layer:drill.Name,X:value(hole.X),Y:value(hole.Y),Message:"镀铜孔跨层范围内未找到同心正极性铜焊盘，无法计算孔环"})
 				}
 			}
+			if typ=="plated" && len(holeNets)>1 && rules.CheckNetConflicts {
+				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-NET-CONFLICT-%s-%d",drill.Name,holeIndex),Severity:"error",Rule:"PCB-DRILL-NET-CONFLICT",Layer:drill.Name,NetA:firstSorted(holeNets),Message:"同一镀铜钻孔被多个 EDA FID H/铜焊盘网络归属："+strings.Join(sortedKeys(holeNets),", "),X:value(hole.X),Y:value(hole.Y)})
+			}
 			if rules.MinDrillToCopperClearanceMM<=0 { continue }
+			if typ=="plated" && len(holeNets)>1 { continue }
 			if typ=="plated" && len(holeNets)==0 {
 				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-NET-%s-%d",drill.Name,holeIndex),Severity:"warning",Rule:"PCB-DRILL-NET-UNRESOLVED",Layer:drill.Name,X:value(hole.X),Y:value(hole.Y),Message:"镀铜孔未能从跨层焊盘解析出网络，跳过其异网铜间距检查"})
 				continue
@@ -235,3 +240,21 @@ func hasNegativeFeature(layer *odb.OdbLayer) bool {
 }
 
 func value(p *float64) float64 { if p==nil { return 0 }; return *p }
+
+func drillHoleFeatureNetNames(data *odb.EDAData,layerName string,sourceIndex int) []string {
+	if data==nil || sourceIndex<0 { return nil }
+	assignments:=data.FeatureAssignments(layerName)
+	seen:=map[string]bool{}
+	for _,assignment:=range assignments[sourceIndex] {
+		if !strings.EqualFold(assignment.FeatureType,"H") || assignment.NetName=="" { continue }
+		seen[assignment.NetName]=true
+	}
+	return sortedKeys(seen)
+}
+
+func sortedKeys(values map[string]bool) []string {
+	keys:=make([]string,0,len(values))
+	for key:=range values { keys=append(keys,key) }
+	sort.Strings(keys)
+	return keys
+}
