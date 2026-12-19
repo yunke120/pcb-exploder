@@ -73,3 +73,18 @@ P 4 4 0 P 0 0`)
 	if parsed.features[0].SourceIndex!=0 || parsed.features[1].SourceIndex!=3 { t.Fatalf("unsupported text/barcode records shifted FID sequence: %+v",parsed.features) }
 	if parsed.sourceFeatureCount!=4 { t.Fatalf("expected four source feature records, got %d",parsed.sourceFeatureCount) }
 }
+
+func TestParseProfileViewBoxIncludesSurfaceArcExtents(t *testing.T) {
+	input:=`UNITS=MM
+S P 0
+OB 0 0 I
+OS 20 0
+OC 20 10 20 20 N
+OS 0 20
+OS 0 0
+OE
+SE`
+	vb,ok:=parseProfile(input)
+	if !ok { t.Fatal("expected valid profile view box") }
+	if math.Abs((vb.MinX+vb.W)-30)>0.02 { t.Fatalf("arc extremum missing from profile view box: %+v",vb) }
+}
