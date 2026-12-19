@@ -120,11 +120,11 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 					bMinX := math.Min(b.x1, b.x2) - b.r
 					if bMinX > aMaxX+maxClearance { break }
 					if a.net == "" || b.net == "" || a.net == b.net { continue }
-					aMinY, aMaxY := math.Min(a.y1, a.y2)-a.r, math.Max(a.y1, a.y2)+a.r
-					bMinY, bMaxY := math.Min(b.y1, b.y2)-b.r, math.Max(b.y1, b.y2)+b.r
-					if bMinY > aMaxY+rules.MinClearanceMM || aMinY > bMaxY+rules.MinClearanceMM { continue }
 					required := math.Max(rules.MinClearanceMM, math.Max(rules.NetRules[a.net].MinClearanceMM, rules.NetRules[b.net].MinClearanceMM))
 					if required <= 0 { continue }
+					aMinY, aMaxY := math.Min(a.y1, a.y2)-a.r, math.Max(a.y1, a.y2)+a.r
+					bMinY, bMaxY := math.Min(b.y1, b.y2)-b.r, math.Max(b.y1, b.y2)+b.r
+					if bMinY > aMaxY+required || aMinY > bMaxY+required { continue }
 					d, x, y := primitiveDistance(a, b)
 					if d+1e-9 < required {
 						report.Findings = append(report.Findings, Finding{
