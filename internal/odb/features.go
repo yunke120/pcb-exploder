@@ -171,7 +171,7 @@ func parseFeatures(text string) parsedFeatures {
 			if len(parts) > 1 && parts[1] == "N" {
 				pol = "N"
 			}
-			var contours [][][]float64
+			var contours []OdbContour
 			var cur [][]float64
 			geometryIncomplete := false
 			i++
@@ -182,25 +182,36 @@ func parseFeatures(text string) parsedFeatures {
 					continue
 				}
 				if strings.HasPrefix(l2, "OB") || strings.HasPrefix(l2, "OH") {
-					// 开始一条新轮廓（外轮廓或内孔）；OH 也为部分导出器的孔内轮廓起点
+					// 每个 OB 开始一个独立岛/孔轮廓；轮廓类型决定语义，
+					// DRC 对完整轮廓集合采用 even-odd 填充，支持任意嵌套层级。
 					pp := strings.Fields(l2)
 					x := pf(argOrEmpty(pp, 1)) * inchToMm
 					y := pf(argOrEmpty(pp, 2)) * inchToMm
 					polyType := strings.ToUpper(argOrEmpty(pp, 3))
-					if len(contours) == 0 && polyType != "I" || len(contours) > 0 && polyType != "H" {
-						// Current surface geometry supports one island with zero or more holes.
-						// Additional islands/nested islands need a polygon-set representation.
-						geometryIncomplete = true
-					}
+					if polyType != "I" && polyType != "H" { geometryIncomplete = true }
 					c := [][]float64{{x, y}}
-					contours = append(contours, c)
+					contours = append(contours, OdbContour{Type: polyType, Points: c})
 					cur = c
 					i++
 					continue
 				}
 				if strings.HasPrefix(l2, "OC") {
-					// ODB++ surface arcs are not yet converted into exact/flattened contour geometry.
-					geometryIncomplete = true
+					pp := strings.Fields(l2)
+					if cur == nil || len(pp) < 6 {
+						geometryIncomplete = true
+						i++
+						continue
+					}
+					start := cur[len(cur)-1]
+					endX, endY := pf(pp[1])*inchToMm, pf(pp[2])*inchToMm
+					centerX, centerY := pf(pp[3])*inchToMm, pf(pp[4])*inchToMm
+					arcPoints, ok := flattenSurfaceArc(start[0], start[1], endX, endY, centerX, centerY, strings.EqualFold(pp[5], "Y"))
+					if !ok {
+						geometryIncomplete = true
+					} else {
+						cur = append(cur, arcPoints...)
+						contours[len(contours)-1].Points = cur
+					}
 					i++
 					continue
 				}
@@ -212,7 +223,7 @@ func parseFeatures(text string) parsedFeatures {
 						// Go 的 append 扩容会更换底层数组（JS 的 push 是引用语义），
 						// 必须把新切片写回 contours，否则轮廓点会丢失
 						cur = append(cur, []float64{x, y})
-						contours[len(contours)-1] = cur
+						contours[len(contours)-1].Points = cur
 					}
 					i++
 					continue
@@ -228,17 +239,21 @@ func parseFeatures(text string) parsedFeatures {
 				}
 				i++
 			}
-			if len(contours) > 0 && len(contours[0]) >= 3 {
-				f := OdbFeature{Kind: "surface", Symbol: 0, Polarity: pol, Poly: contours[0], GeometryIncomplete: geometryIncomplete}
-				if len(contours) > 1 {
-					f.Holes = contours[1:]
+			if cur != nil { geometryIncomplete = true } // 缺少 OE 的轮廓不能安全用于 DRC
+			validContours := make([]OdbContour, 0, len(contours))
+			for _, contour := range contours {
+				if len(contour.Points) < 3 || (contour.Type != "I" && contour.Type != "H") { geometryIncomplete = true; continue }
+				validContours = append(validContours, contour)
+			}
+			if len(validContours) > 0 {
+				f := OdbFeature{Kind: "surface", Symbol: 0, Polarity: pol, Contours: validContours, GeometryIncomplete: geometryIncomplete}
+				// 保留旧 Poly/Holes 字段供旧版前端兼容；完整 DRC 几何使用 Contours。
+				for _, contour := range validContours {
+					if contour.Type == "I" && len(f.Poly) == 0 { f.Poly = contour.Points }
+					if contour.Type == "H" { f.Holes = append(f.Holes, contour.Points) }
+					for _, p := range contour.Points { touch(p[0], p[1], 0) }
 				}
-				features = append(features, f)
-				for _, c := range contours {
-					for _, p := range c {
-						touch(p[0], p[1], 0)
-					}
-				}
+				if len(f.Poly) > 0 { features = append(features, f) }
 			}
 			continue
 		}
@@ -259,6 +274,41 @@ func parseFeatures(text string) parsedFeatures {
 		vb = ViewBox{MinX: minX, MinY: minY, W: maxX - minX, H: maxY - minY}
 	}
 	return parsedFeatures{symbols: symbols, features: features, vb: vb, color: color}
+}
+
+
+ // flattenSurfaceArc converts an ODB++ OC segment into a polyline. The maximum
+ // chord error is 0.01 mm; invalid radii or impractically large tessellations are
+ // rejected so DRC never silently treats a malformed arc as a straight edge.
+func flattenSurfaceArc(sx, sy, ex, ey, cx, cy float64, clockwise bool) ([][]float64, bool) {
+	const maxChordError = 0.01
+	const maxSegments = 4096
+	rx, ry := sx-cx, sy-cy
+	r := math.Hypot(rx, ry)
+	rer := math.Hypot(ex-cx, ey-cy)
+	if r <= 0 || math.IsNaN(r) || math.IsInf(r, 0) || math.Abs(r-rer) > math.Max(0.02, r*1e-4) {
+		return nil, false
+	}
+	a0, a1 := math.Atan2(ry, rx), math.Atan2(ey-cy, ex-cx)
+	delta := a1-a0
+	if clockwise {
+		for delta >= 0 { delta -= 2*math.Pi }
+	} else {
+		for delta <= 0 { delta += 2*math.Pi }
+	}
+	maxStep := math.Pi
+	if maxChordError < r { maxStep = 2 * math.Acos(1-maxChordError/r) }
+	if maxStep <= 0 || math.IsNaN(maxStep) { return nil, false }
+	segments := int(math.Ceil(math.Abs(delta)/maxStep))
+	if segments < 1 { segments = 1 }
+	if segments > maxSegments { return nil, false }
+	points := make([][]float64, 0, segments)
+	for i := 1; i <= segments; i++ {
+		if i == segments { points = append(points, []float64{ex, ey}); continue }
+		a := a0 + delta*float64(i)/float64(segments)
+		points = append(points, []float64{cx+r*math.Cos(a), cy+r*math.Sin(a)})
+	}
+	return points, true
 }
 
 // argOrEmpty 取 pp[i]，越界时返回空串（JS 的 pp[i] 为 undefined → parseFloat 为 NaN）。

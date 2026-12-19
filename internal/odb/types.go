@@ -31,6 +31,12 @@ type OdbSymbol struct {
 	Rot   *float64 `json:"rot,omitempty"`
 }
 
+// OdbContour 表示 Surface 中一个独立的岛或孔轮廓，坐标单位为 mm。
+type OdbContour struct {
+	Type string `json:"type"` // I=island, H=hole
+	Points [][]float64 `json:"points"`
+}
+
 // OdbFeature 图元，对应 odb.ts OdbFeature。坐标均为 mm。
 type OdbFeature struct {
 	Kind     string        `json:"kind"` // pad|line|arc|surface
@@ -52,7 +58,8 @@ type OdbFeature struct {
 	DrillType string `json:"drillType,omitempty"`
 	Poly     [][]float64   `json:"poly,omitempty"`   // 外轮廓点 [x,y]
 	Holes    [][][]float64 `json:"holes,omitempty"`  // 内孔轮廓
-	GeometryIncomplete bool `json:"geometryIncomplete,omitempty"` // surface has unsupported OC arcs or island topology
+	Contours []OdbContour `json:"contours,omitempty"` // 完整 Surface 轮廓集合，包含多岛、孔和嵌套轮廓
+	GeometryIncomplete bool `json:"geometryIncomplete,omitempty"` // surface contour contains invalid/unsupported geometry
 }
 
 // LayerMeta 图层显示元数据，对应 layers.ts LayerMeta。

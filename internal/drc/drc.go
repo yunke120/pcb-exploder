@@ -302,6 +302,16 @@ func maximumClearanceRequirement(rules Rules) float64 {
 		}
 		return out
 	}
+	if len(f.Contours) > 0 {
+		contours := make([][][2]float64, 0, len(f.Contours))
+		for _, contour := range f.Contours {
+			if contour.Type != "I" && contour.Type != "H" { return nil }
+			ring := convert(contour.Points)
+			if len(ring) < 3 { return nil }
+			contours = append(contours, ring)
+		}
+		return contours
+	}
 	outer := convert(f.Poly)
 	if len(outer) < 3 { return nil }
 	contours := [][][2]float64{outer}
@@ -311,7 +321,7 @@ func maximumClearanceRequirement(rules Rules) float64 {
 		contours = append(contours, ring)
 	}
 	return contours
- }
+}
 
 func buildPrimitives(layer *odb.OdbLayer) []primitive {
 	netByIndex := map[int]string{}
@@ -504,10 +514,10 @@ func polygonPolygonDistance(a,b [][][2]float64) (float64,float64,float64) {
 			d,x,y:=segmentPairDistance(p,q,r,z); if d<best { best,bx,by=d,x,y }
 		} }
 	} }
-	// Only outer-ring vertices are used for containment. Hole-ring vertices must not
-	// create a false overlap when another copper island sits entirely inside a void.
-	if len(a) > 0 { for _, p := range a[0] { if polygonContains(b,p[0],p[1]) { return 0,p[0],p[1] } } }
-	if len(b) > 0 { for _, p := range b[0] { if polygonContains(a,p[0],p[1]) { return 0,p[0],p[1] } } }
+	// Probe vertices from every contour, but only count points that are inside
+	// the complete even-odd copper region of the source polygon.
+	for _, contour := range a { for _, p := range contour { if polygonContains(a,p[0],p[1]) && polygonContains(b,p[0],p[1]) { return 0,p[0],p[1] } } }
+	for _, contour := range b { for _, p := range contour { if polygonContains(b,p[0],p[1]) && polygonContains(a,p[0],p[1]) { return 0,p[0],p[1] } } }
 	return best,bx,by
 }
 func polygonSegmentDistance(contours [][][2]float64, ax,ay,bx,by,radius float64) (float64,float64,float64) {

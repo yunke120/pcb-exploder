@@ -419,3 +419,18 @@ func TestNegativePolarityFeatureDisablesLayerGeometryChecks(t *testing.T) {
 	if !layerWarning { t.Fatalf("missing layer-level negative-feature warning: %+v", report.Findings) }
 }
 
+
+func TestSurfaceCopperContoursUsesAllNestedRingsWithEvenOddFill(t *testing.T) {
+	f := odb.OdbFeature{Kind: "surface", Contours: []odb.OdbContour{
+		{Type: "I", Points: [][]float64{{0,0},{10,0},{10,10},{0,10}}},
+		{Type: "H", Points: [][]float64{{2,2},{8,2},{8,8},{2,8}}},
+		{Type: "I", Points: [][]float64{{4,4},{6,4},{6,6},{4,6}}},
+		{Type: "I", Points: [][]float64{{20,0},{22,0},{22,2},{20,2}}},
+	}}
+	contours := surfaceCopperContours(f)
+	if len(contours) != 4 { t.Fatalf("expected all 4 contours, got %d", len(contours)) }
+	if !polygonContains(contours, 1, 1) { t.Fatal("outer island should contain copper") }
+	if polygonContains(contours, 3, 3) { t.Fatal("hole should be empty") }
+	if !polygonContains(contours, 5, 5) { t.Fatal("nested island inside hole should contain copper") }
+	if !polygonContains(contours, 21, 1) { t.Fatal("second independent island should contain copper") }
+}

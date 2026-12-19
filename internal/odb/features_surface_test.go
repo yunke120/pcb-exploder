@@ -1,24 +1,26 @@
 package odb
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
-func TestParseSurfaceMarksUnsupportedArcAndIslandTopology(t *testing.T) {
-	arc := parseFeatures(`S P 0
+func TestParseSurfacePreservesMultipleIslandsHolesAndArcs(t *testing.T) {
+	parsed := parseFeatures(`S P 0
 OB 0 0 I
-OS 1 0
-OC 1 1 0.5 0.5 Y
-OS 0 1
-OE
-SE`)
-	if len(arc.features) != 1 || !arc.features[0].GeometryIncomplete {
-		t.Fatalf("surface containing OC arc must be marked incomplete: %+v", arc.features)
-	}
-
-	islands := parseFeatures(`S P 0
-OB 0 0 I
-OS 1 0
+OC 1 0 0.5 0 Y
 OS 1 1
 OS 0 1
+OE
+OB 0.2 0.2 H
+OS 0.8 0.2
+OS 0.8 0.8
+OS 0.2 0.8
+OE
+OB 0.35 0.35 I
+OS 0.65 0.35
+OS 0.65 0.65
+OS 0.35 0.65
 OE
 OB 2 0 I
 OS 3 0
@@ -26,23 +28,21 @@ OS 3 1
 OS 2 1
 OE
 SE`)
-	if len(islands.features) != 1 || !islands.features[0].GeometryIncomplete {
-		t.Fatalf("multi-island surface must be marked incomplete: %+v", islands.features)
+	if len(parsed.features) != 1 { t.Fatalf("expected one surface feature, got %d", len(parsed.features)) }
+	f := parsed.features[0]
+	if f.GeometryIncomplete { t.Fatalf("valid arcs and nested contours must not be incomplete: %+v", f) }
+	if len(f.Contours) != 4 { t.Fatalf("expected 4 retained contours, got %d", len(f.Contours)) }
+	if f.Contours[0].Type != "I" || f.Contours[1].Type != "H" || f.Contours[2].Type != "I" || f.Contours[3].Type != "I" {
+		t.Fatalf("contour types/order were not preserved: %+v", f.Contours)
 	}
+	if len(f.Contours[0].Points) < 10 { t.Fatalf("OC arc was not flattened into a sufficiently detailed contour: %d points", len(f.Contours[0].Points)) }
+	for _, p := range f.Contours[0].Points {
+		if math.IsNaN(p[0]) || math.IsNaN(p[1]) || math.IsInf(p[0], 0) || math.IsInf(p[1], 0) { t.Fatalf("invalid arc point: %v", p) }
+	}
+}
 
-	supported := parseFeatures(`S P 0
-OB 0 0 I
-OS 2 0
-OS 2 2
-OS 0 2
-OE
-OB 0.5 0.5 H
-OS 1.5 0.5
-OS 1.5 1.5
-OS 0.5 1.5
-OE
-SE`)
-	if len(supported.features) != 1 || supported.features[0].GeometryIncomplete {
-		t.Fatalf("single island with a hole should remain supported: %+v", supported.features)
+func TestFlattenSurfaceArcRejectsInvalidRadius(t *testing.T) {
+	if _, ok := flattenSurfaceArc(1, 0, 0, 2, 0, 0, false); ok {
+		t.Fatal("arc with inconsistent start/end radii must be rejected")
 	}
 }
