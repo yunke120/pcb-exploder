@@ -17,6 +17,8 @@ type Rules struct {
 	MinTrackWidthMM      float64 `json:"minTrackWidthMm"`
 	MinClearanceMM       float64 `json:"minClearanceMm"`
 	MinCopperToBoardEdgeMM float64 `json:"minCopperToBoardEdgeMm,omitempty"`
+	MinAnnularRingMM float64 `json:"minAnnularRingMm,omitempty"`
+	MinDrillToCopperClearanceMM float64 `json:"minDrillToCopperClearanceMm,omitempty"`
 	NetRules             map[string]NetRule `json:"netRules,omitempty"`
 	NetClassAssignments  map[string]string `json:"netClassAssignments,omitempty"`
 	NetClasses           map[string]NetClassRule `json:"netClasses,omitempty"`
@@ -97,6 +99,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	if design.EDAData != nil && len(design.EDAData.Warnings) > 0 {
 		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-WARNINGS",Severity:"warning",Rule:"ODB-EDA-DATA-WARNINGS",Message:fmt.Sprintf("EDA data contains %d incomplete or unsupported FID/metadata records; EDA-based net assignments may be incomplete",len(design.EDAData.Warnings))})
+	}
+	if rules.MinAnnularRingMM > 0 || rules.MinDrillToCopperClearanceMM > 0 {
+		report.Findings = append(report.Findings, drillFindings(design, rules)...)
 	}
 	boardEdgeEnabled := boardEdgeRulesEnabled(rules)
 	boardProfileReady := len(design.ProfileContours) > 0 && !design.ProfileGeometryIncomplete

@@ -49,5 +49,7 @@
       "SWITCH_NODE": 0
     }
   },
-  "minCopperToBoardEdgeMm": 0
+  "minCopperToBoardEdgeMm": 0,
+  "minAnnularRingMm": 0,
+  "minDrillToCopperClearanceMm": 0
 }

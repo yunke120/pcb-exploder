@@ -521,3 +521,43 @@ func TestRunChecksCopperToBoardCutoutEdge(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-COPPER-TO-BOARD-EDGE" { if math.Abs(f.ActualMM-0.25)>0.03 { t.Fatalf("unexpected cutout edge distance: %+v",f) }; return } }
 	t.Fatalf("expected clearance to the internal profile cutout to be checked: %+v",report.Findings)
 }
+
+func TestRunChecksMinimumAnnularRing(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"drill",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(5)},
+	}}
+	nets:=[]odb.Net{{ID:0,Name:"VIA_NET",PrimitiveIdxs:[]int{0},Explicit:true}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row,Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+	},Nets:&nets}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper}},Rules{Name:"test",MinAnnularRingMM:0.25})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-ANNULAR-RING" { if math.Abs(f.ActualMM-0.2)>1e-9 { t.Fatalf("unexpected annular ring: %+v",f) }; return } }
+	t.Fatalf("expected annular ring finding: %+v",report.Findings)
+}
+
+func TestRunChecksNonPlatedDrillToCopperClearance(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"npth",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,DrillType:"nonplated",X:ptr(5),Y:ptr(5)},
+	}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row,Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.2,H:0.2}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(4),Y1:ptr(5.5),X2:ptr(6),Y2:ptr(5.5)},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper}},Rules{Name:"test",MinDrillToCopperClearanceMM:0.2})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" { if math.Abs(f.ActualMM-0.1)>0.03 { t.Fatalf("unexpected drill clearance: %+v",f) }; return } }
+	t.Fatalf("expected NPTH-to-copper clearance finding: %+v",report.Findings)
+}
+
+func TestRunChecksNonPlatedDrillAgainstNegativeCopperRegion(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"npth",Type:"DRILL",StartName:"plane",EndName:"plane",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,DrillType:"npth",X:ptr(5),Y:ptr(5)},
+	}}
+	plane:=odb.OdbLayer{Name:"plane",Type:"POWER_GROUND",Row:&row,Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]odb.OdbCopperComponent{
+		{Index:0,Contours:[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I")}},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,plane}},Rules{Name:"test",MinDrillToCopperClearanceMM:0.2})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" { if f.ActualMM!=0 { t.Fatalf("hole center inside copper should have zero clearance: %+v",f) }; return } }
+	t.Fatalf("expected NPTH clearance finding on negative copper: %+v",report.Findings)
+}
