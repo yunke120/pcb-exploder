@@ -41,3 +41,26 @@ func TestRunReportsCrossLayerShort(t *testing.T) {
 		t.Fatalf("unexpected short-circuit report: %+v", report)
 	}
 }
+
+func TestRunUsesPerNetRules(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "HV_BUS", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "GND", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "TOP", Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.20, H: 0.20}},
+		Features: []odb.OdbFeature{
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0), X2: ptr(1), Y2: ptr(0)},
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0.30), X2: ptr(1), Y2: ptr(0.30)},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{
+		Name: "test", NetRules: map[string]NetRule{
+			"HV_BUS": {MinTrackWidthMM: 0.25, MinClearanceMM: 0.25},
+		},
+	})
+	if report.Summary.Errors != 2 {
+		t.Fatalf("expected per-net width and clearance findings, got %+v", report.Summary)
+	}
+}

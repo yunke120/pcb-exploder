@@ -15,6 +15,12 @@ type Rules struct {
 	CheckNetConflicts    bool    `json:"checkNetConflicts"`
 	MinTrackWidthMM      float64 `json:"minTrackWidthMm"`
 	MinClearanceMM       float64 `json:"minClearanceMm"`
+	NetRules             map[string]NetRule `json:"netRules,omitempty"`
+}
+
+type NetRule struct {
+	MinTrackWidthMM float64 `json:"minTrackWidthMm,omitempty"`
+	MinClearanceMM  float64 `json:"minClearanceMm,omitempty"`
 }
 
 func DefaultRules() Rules {
@@ -93,12 +99,13 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			for _, p := range prims {
 				if p.kind != "line" { continue }
 				width := 2 * p.r
-				if width+1e-9 < rules.MinTrackWidthMM {
+				required := math.Max(rules.MinTrackWidthMM, rules.NetRules[p.net].MinTrackWidthMM)
+				if required > 0 && width+1e-9 < required {
 					report.Findings = append(report.Findings, Finding{
 						ID: fmt.Sprintf("DRC-WIDTH-%s-%d", layer.Name, p.index), Severity: "error",
 						Rule: "PCB-MIN-TRACK-WIDTH", Layer: layer.Name, NetA: p.net,
-						Message: fmt.Sprintf("走线宽度 %.4f mm 小于规则要求 %.4f mm", width, rules.MinTrackWidthMM),
-						X: (p.x1+p.x2)/2, Y: (p.y1+p.y2)/2, ActualMM: width, RequiredMM: rules.MinTrackWidthMM,
+						Message: fmt.Sprintf("走线宽度 %.4f mm 小于规则要求 %.4f mm", width, required),
+						X: (p.x1+p.x2)/2, Y: (p.y1+p.y2)/2, ActualMM: width, RequiredMM: required,
 					})
 				}
 			}
@@ -114,14 +121,16 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 					aMinY, aMaxY := math.Min(a.y1, a.y2)-a.r, math.Max(a.y1, a.y2)+a.r
 					bMinY, bMaxY := math.Min(b.y1, b.y2)-b.r, math.Max(b.y1, b.y2)+b.r
 					if bMinY > aMaxY+rules.MinClearanceMM || aMinY > bMaxY+rules.MinClearanceMM { continue }
+					required := math.Max(rules.MinClearanceMM, math.Max(rules.NetRules[a.net].MinClearanceMM, rules.NetRules[b.net].MinClearanceMM))
+					if required <= 0 { continue }
 					d, x, y := primitiveDistance(a, b)
-					if d+1e-9 < rules.MinClearanceMM {
+					if d+1e-9 < required {
 						report.Findings = append(report.Findings, Finding{
 							ID: fmt.Sprintf("DRC-CLEARANCE-%s-%d-%d", layer.Name, a.index, b.index),
 							Severity: "error", Rule: "PCB-MIN-COPPER-CLEARANCE", Layer: layer.Name,
 							NetA: a.net, NetB: b.net,
-							Message: fmt.Sprintf("异网铜间距 %.4f mm 小于规则要求 %.4f mm", d, rules.MinClearanceMM),
-							X: x, Y: y, ActualMM: d, RequiredMM: rules.MinClearanceMM,
+							Message: fmt.Sprintf("异网铜间距 %.4f mm 小于规则要求 %.4f mm", d, required),
+							X: x, Y: y, ActualMM: d, RequiredMM: required,
 						})
 					}
 				}

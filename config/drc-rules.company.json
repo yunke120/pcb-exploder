@@ -4,5 +4,6 @@
   "checkShorts": true,
   "checkNetConflicts": true,
   "minTrackWidthMm": 0,
-  "minClearanceMm": 0
+  "minClearanceMm": 0,
+  "netRules": {}
 }
