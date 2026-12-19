@@ -691,6 +691,7 @@ watch(
         />
         <NetPanel
           :merged-nets="mergedNets"
+          :conflicts="netConflicts"
           :selected="selectedNets"
           :colors="netColors"
           :spacing-results="spacingResults"

@@ -9,6 +9,7 @@ import { usePersistentOpen } from '../composables/usePersistentOpen'
 
 const props = defineProps<{
   mergedNets: MergedNet[]
+  conflicts: { layerName: string; netNames: string[]; primitiveCount: number }[]
   selected: Set<string>
   /** 每个网络 key 对应的高亮颜色 */
   colors: Record<string, string>
@@ -73,6 +74,15 @@ function formatMm(v: number): string {
         清除
       </button>
     </template>
+
+    <div v-if="conflicts.length > 0" class="hint" role="alert">
+      <strong>检测到 {{ conflicts.length }} 处网名冲突</strong>：以下铜图元在几何上连通，但对应多个不同的网表网络。系统已将其单独标记，不会再任选一个网名作为结果。
+      <ul>
+        <li v-for="(c, i) in conflicts" :key="`${c.layerName}-${i}`">
+          {{ c.layerName }}：{{ c.netNames.join(' / ') }}（{{ c.primitiveCount }} 个图元）
+        </li>
+      </ul>
+    </div>
 
     <input
       v-model="query"
