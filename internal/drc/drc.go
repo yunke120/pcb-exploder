@@ -112,8 +112,10 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	if rules.MinDrillToDrillClearanceMM>0 {
 		report.Findings = append(report.Findings, drillDrillFindings(design,rules)...)
 	}
-	if solderMaskRulesEnabled(rules) {
+	if solderMaskExpansionRulesEnabled(rules) {
 		report.Findings = append(report.Findings, solderMaskFindings(design, rules)...)
+	}
+	if rules.MinSolderMaskSliverMM>0 {
 		report.Findings = append(report.Findings, solderMaskSliverFindings(design, rules)...)
 	}
 	if rules.MinSilkToMaskClearanceMM>0 {
