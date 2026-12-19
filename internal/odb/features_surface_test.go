@@ -62,3 +62,14 @@ SE`)
 	if len(parsed.features) != 1 { t.Fatalf("expected surface to be retained with warning metadata, got %d", len(parsed.features)) }
 	if !parsed.features[0].GeometryIncomplete { t.Fatal("open contour must be marked incomplete") }
 }
+
+func TestParseFeaturesCountsTextAndBarcodeInFIDSequence(t *testing.T) {
+	parsed:=parseFeatures(`$0 r10
+P 1 1 0 P 0 0
+T 2 2 standard P 8 1 1 1 1 'TEXT'
+B 3 3 0 P 0 0
+P 4 4 0 P 0 0`)
+	if len(parsed.features)!=2 { t.Fatalf("expected two parsed pads, got %d",len(parsed.features)) }
+	if parsed.features[0].SourceIndex!=0 || parsed.features[1].SourceIndex!=3 { t.Fatalf("unsupported text/barcode records shifted FID sequence: %+v",parsed.features) }
+	if parsed.sourceFeatureCount!=4 { t.Fatalf("expected four source feature records, got %d",parsed.sourceFeatureCount) }
+}
