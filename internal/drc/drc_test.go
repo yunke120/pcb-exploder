@@ -1,6 +1,7 @@
 package drc
 
 import (
+	"strings"
 	"testing"
 	"math"
 
