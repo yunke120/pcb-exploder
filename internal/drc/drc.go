@@ -277,7 +277,9 @@ func maximumClearanceRequirement(rules Rules) float64 {
 	if len(outer) < 3 { return nil }
 	contours := [][][2]float64{outer}
 	for _, hole := range f.Holes {
-		if ring := convert(hole); len(ring) >= 3 { contours = append(contours, ring) }
+		ring := convert(hole)
+		if len(ring) < 3 { return nil }
+		contours = append(contours, ring)
 	}
 	return contours
  }
@@ -386,7 +388,15 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 	}
 	findings := []Finding{}
 	for i, f := range layer.Features {
-		if f.Polarity == "N" { continue }
+		if f.Polarity == "N" {
+			findings = append(findings, Finding{
+				ID: fmt.Sprintf("DRC-GEOMETRY-UNSUPPORTED-%s-%d", layer.Name, i),
+				Severity: "warning", Rule: "DRC-GEOMETRY-UNSUPPORTED", Layer: layer.Name,
+				NetA: netByIndex[i],
+				Message: fmt.Sprintf("图元 #%d 为负极性铜图元，必须先与同层正极性图形执行反向布尔合成；当前未参与间距检查", i),
+			})
+			continue
+		}
 		reason := ""
 		switch f.Kind {
 		case "line":

@@ -222,6 +222,23 @@ func TestDonutPadHoleIsNotTreatedAsCopper(t *testing.T) {
 }
 
 
+
+func TestNegativePolarityCopperIsExplicitlyReportedUnsupported(t *testing.T) {
+	layer := odb.OdbLayer{
+		Name: "L2",
+		Features: []odb.OdbFeature{
+			{Kind: "surface", Polarity: "N", Poly: [][]float64{{0, 0}, {2, 0}, {2, 2}, {0, 2}}},
+		},
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test"})
+	if report.Summary.Warnings != 1 {
+		t.Fatalf("expected one explicit warning for negative-polarity copper, got %+v", report.Summary)
+	}
+	if report.Findings[0].Rule != "DRC-GEOMETRY-UNSUPPORTED" {
+		t.Fatalf("unexpected finding for negative-polarity copper: %+v", report.Findings[0])
+	}
+}
+
 func TestSurfaceClearanceAgainstTrack(t *testing.T) {
 	nets := []odb.Net{
 		{ID: 1, Name: "GND", Explicit: true, PrimitiveIdxs: []int{0}},
