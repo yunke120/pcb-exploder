@@ -95,7 +95,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		sort.Slice(prims, func(i, j int) bool {
 			return math.Min(prims[i].x1, prims[i].x2)-prims[i].r < math.Min(prims[j].x1, prims[j].x2)-prims[j].r
 		})
-		if rules.MinTrackWidthMM > 0 {
+		maxTrackWidth := rules.MinTrackWidthMM
+		for _, netRule := range rules.NetRules { maxTrackWidth = math.Max(maxTrackWidth, netRule.MinTrackWidthMM) }
+		if maxTrackWidth > 0 {
 			for _, p := range prims {
 				if p.kind != "line" { continue }
 				width := 2 * p.r
