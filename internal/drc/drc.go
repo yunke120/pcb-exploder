@@ -358,6 +358,8 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 				reason = "焊盘引用了缺失的符号定义"
 			} else if !supportedPadSymbol(sym.Kind) {
 				reason = fmt.Sprintf("%s 焊盘尚未纳入间距几何计算", sym.Kind)
+			} else if sym.W <= 0 || sym.H <= 0 {
+				reason = "焊盘符号尺寸无效，无法生成铜轮廓"
 			}
 		case "arc":
 			reason = "圆弧走线尚未纳入间距几何计算"

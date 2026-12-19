@@ -195,3 +195,28 @@ func TestOvalPadCopperOutlineClearance(t *testing.T) {
 	for _, f := range report.Findings { if f.Rule == "PCB-MIN-COPPER-CLEARANCE" { return } }
 	t.Fatalf("expected oval pad clearance violation, got %+v", report.Findings)
 }
+
+func TestDonutPadHoleIsNotTreatedAsCopper(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "RING", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "CENTER", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "TOP",
+		Symbols: map[int]odb.OdbSymbol{
+			1: {Kind: "donut", W: 2, H: 2, D: ptr(2), Inner: ptr(1)},
+			2: {Kind: "round", W: 0.2, H: 0.2},
+		},
+		Features: []odb.OdbFeature{
+			{Kind: "pad", Symbol: 1, Polarity: "P", X: ptr(0), Y: ptr(0)},
+			{Kind: "pad", Symbol: 2, Polarity: "P", X: ptr(0), Y: ptr(0)},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test", MinClearanceMM: 0.1})
+	for _, f := range report.Findings {
+		if f.Rule == "PCB-MIN-COPPER-CLEARANCE" {
+			t.Fatalf("pad located entirely inside donut hole must not be treated as overlapping copper: %+v", f)
+		}
+	}
+}
