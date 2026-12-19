@@ -9,7 +9,7 @@ import (
 )
 
 func solderMaskRulesEnabled(rules Rules) bool {
-	if rules.MinSolderMaskExpansionMM>0 { return true }
+	if rules.MinSolderMaskExpansionMM>0 || rules.MinSolderMaskSliverMM>0 { return true }
 	for _,classRule:=range rules.NetClasses { if classRule.MinSolderMaskExpansionMM>0 { return true } }
 	return false
 }
@@ -76,6 +76,31 @@ func solderMaskFindings(design *odb.OdbDesign,rules Rules) []Finding {
 		}
 		if missingOpeningCount>0 {
 			findings=append(findings,Finding{ID:"DRC-SOLDER-MASK-NO-OPENING-"+copper.Name,Severity:"warning",Rule:"PCB-SOLDER-MASK-OPENING-COVERAGE",Layer:copper.Name,Message:fmt.Sprintf("%d 个正极性铜焊盘未找到同心阻焊开窗；可能为盖油焊盘，也可能是缺失开窗，当前不作通过判定",missingOpeningCount)})
+		}
+	}
+	return findings
+}
+
+
+// solderMaskSliverFindings checks the minimum solder-mask web between openings.
+func solderMaskSliverFindings(design *odb.OdbDesign,rules Rules) []Finding {
+	if rules.MinSolderMaskSliverMM<=0 { return nil }
+	findings:=make([]Finding,0)
+	for i:=range design.Layers {
+		mask:=&design.Layers[i]
+		if mask.Meta.Kind!="topSolderMask" && mask.Meta.Kind!="bottomSolderMask" { continue }
+		if strings.EqualFold(strings.TrimSpace(mask.Polarity),"NEGATIVE") || hasNegativeFeature(mask) {
+			findings=append(findings,Finding{ID:"DRC-SOLDER-MASK-SLIVER-POLARITY-"+mask.Name,Severity:"warning",Rule:"PCB-SOLDER-MASK-GEOMETRY-UNSUPPORTED",Layer:mask.Name,Message:"阻焊层包含负极性语义，未执行布尔合成，阻焊桥宽度检查已跳过"})
+			continue
+		}
+		prims:=buildPrimitives(mask)
+		for a:=0;a<len(prims);a++ {
+			for b:=a+1;b<len(prims);b++ {
+				d,x,y:=primitiveDistance(prims[a],prims[b])
+				if d+1e-9<rules.MinSolderMaskSliverMM {
+					findings=append(findings,Finding{ID:fmt.Sprintf("DRC-SOLDER-MASK-SLIVER-%s-%d-%d",mask.Name,prims[a].index,prims[b].index),Severity:"error",Rule:"PCB-MIN-SOLDER-MASK-SLIVER",Layer:mask.Name,Message:fmt.Sprintf("阻焊开窗之间的最小阻焊桥宽度 %.4f mm 小于规则要求 %.4f mm",d,rules.MinSolderMaskSliverMM),X:x,Y:y,ActualMM:d,RequiredMM:rules.MinSolderMaskSliverMM})
+				}
+			}
 		}
 	}
 	return findings

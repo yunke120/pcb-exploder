@@ -617,3 +617,13 @@ func TestRunWarnsWhenSolderMaskPadHasNoMatchingOpening(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-SOLDER-MASK-OPENING-COVERAGE" { return } }
 	t.Fatalf("expected missing-opening coverage warning: %+v",report.Findings)
 }
+
+func TestRunChecksMinimumSolderMaskSliver(t *testing.T) {
+	mask:=odb.OdbLayer{Name:"soldermask_top",Meta:odb.LayerMeta{Kind:"topSolderMask"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(6.5),Y:ptr(5)},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{mask}},Rules{Name:"test",MinSolderMaskSliverMM:0.6})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-SOLDER-MASK-SLIVER" { if math.Abs(f.ActualMM-0.5)>0.03 { t.Fatalf("unexpected mask sliver: %+v",f) }; return } }
+	t.Fatalf("expected minimum mask sliver finding: %+v",report.Findings)
+}

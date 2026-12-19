@@ -20,6 +20,7 @@ type Rules struct {
 	MinAnnularRingMM float64 `json:"minAnnularRingMm,omitempty"`
 	MinDrillToCopperClearanceMM float64 `json:"minDrillToCopperClearanceMm,omitempty"`
 	MinSolderMaskExpansionMM float64 `json:"minSolderMaskExpansionMm,omitempty"`
+	MinSolderMaskSliverMM float64 `json:"minSolderMaskSliverMm,omitempty"`
 	NetRules             map[string]NetRule `json:"netRules,omitempty"`
 	NetClassAssignments  map[string]string `json:"netClassAssignments,omitempty"`
 	NetClasses           map[string]NetClassRule `json:"netClasses,omitempty"`

@@ -55,5 +55,6 @@
   "minCopperToBoardEdgeMm": 0,
   "minAnnularRingMm": 0,
   "minDrillToCopperClearanceMm": 0,
-  "minSolderMaskExpansionMm": 0
+  "minSolderMaskExpansionMm": 0,
+  "minSolderMaskSliverMm": 0
 }
