@@ -67,7 +67,10 @@ func solderMaskFindings(design *odb.OdbDesign,rules Rules) []Finding {
 			if maskIndex<0 { continue } // No opening means the pad may intentionally be tented.
 			expansion:=(maskDia-copperDia)/2
 			if expansion+1e-9<required {
-				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-SOLDER-MASK-%s-%d-%d",copper.Name,fi,maskIndex),Severity:"error",Rule:"PCB-MIN-SOLDER-MASK-EXPANSION",Layer:copper.Name,NetA:first(featureNetNames(copper,fi)),NetClassA:netClassName(first(featureNetNames(copper,fi)),rules),Message:fmt.Sprintf("阻焊开窗相对铜焊盘扩展 %.4f mm 小于规则要求 %.4f mm",expansion,required),X:*pad.X,Y:*pad.Y,ActualMM:expansion,RequiredMM:required})
+				names:=featureNetNames(copper,fi)
+				netName:=""
+				if len(names)>0 { netName=names[0] }
+				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-SOLDER-MASK-%s-%d-%d",copper.Name,fi,maskIndex),Severity:"error",Rule:"PCB-MIN-SOLDER-MASK-EXPANSION",Layer:copper.Name,NetA:netName,NetClassA:netClassName(netName,rules),Message:fmt.Sprintf("阻焊开窗相对铜焊盘扩展 %.4f mm 小于规则要求 %.4f mm",expansion,required),X:*pad.X,Y:*pad.Y,ActualMM:expansion,RequiredMM:required})
 			}
 		}
 	}
