@@ -97,7 +97,10 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 		case "OE":
 			if current == nil { markIncomplete("OE without OB"); continue }
 			if len(current) < 4 { markIncomplete("contour has fewer than three edges") }
-			if len(current) >= 2 && math.Hypot(current[0][0]-current[len(current)-1][0], current[0][1]-current[len(current)-1][1]) > 0.001 { markIncomplete("contour endpoint is not closed") }
+			if len(current) >= 2 {
+				diff := math.Hypot(current[0][0]-current[len(current)-1][0], current[0][1]-current[len(current)-1][1])
+				if diff > 0.001 { markIncomplete(fmt.Sprintf("contour endpoint is not closed (start=%v end=%v diff=%g)", current[0], current[len(current)-1], diff)) }
+			}
 			contours = append(contours, OdbContour{Type: currentType, Points: current})
 			current, currentType = nil, ""
 		case "SE":
