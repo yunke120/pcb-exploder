@@ -201,6 +201,10 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 		layer.CopperComponents = region.Components
 		layer.CopperGeometryReconstructed = true
 		layer.CopperGeometryApproximate = region.Approximate
+		if edaData!=nil {
+			mappingWarnings:=AssignNegativeCopperNets(layer,edaData)
+			edaData.Warnings=append(edaData.Warnings,mappingWarnings...)
+		}
 	}
 	viaLinks, shortCircuits := buildViaConnectivity(layers, matrixCopper)
 	return &OdbDesign{Layers: layers, EDAData: edaData, EDADataError: edaDataError, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
