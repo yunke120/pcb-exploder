@@ -3,6 +3,7 @@ package drc
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 
 	"pcb-exploder/internal/odb"
@@ -25,7 +26,11 @@ func drillDrillFindings(design *odb.OdbDesign,rules Rules) []Finding {
 	holes:=make([]drillHoleRecord,0)
 	findings:=make([]Finding,0)
 	for _,layer:=range design.Layers {
-		if !strings.EqualFold(layer.Type,"DRILL") || strings.EqualFold(layer.AddType,"BACKDRILL") { continue }
+		if !strings.EqualFold(layer.Type,"DRILL") { continue }
+		if strings.EqualFold(layer.AddType,"BACKDRILL") {
+			findings=append(findings,Finding{ID:"DRC-DRILL-DRILL-BACKDRILL-"+layer.Name,Severity:"warning",Rule:"PCB-BACKDRILL-CHECK-UNSUPPORTED",Layer:layer.Name,Message:"BACKDRILL 残桩长度尚未纳入钻孔间距模型"})
+			continue
+		}
 		span,ok:=drillSpan(layer,copper)
 		if !ok {
 			findings=append(findings,Finding{ID:"DRC-DRILL-DRILL-SPAN-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-SPAN-UNSUPPORTED",Layer:layer.Name,Message:"无法确定钻孔跨层范围，跳过孔到孔间距检查"})
@@ -34,7 +39,11 @@ func drillDrillFindings(design *odb.OdbDesign,rules Rules) []Finding {
 		spanSet:=map[string]bool{}
 		for _,cl:=range span { spanSet[strings.ToLower(cl.layer.Name)]=true }
 		for i,hole:=range layer.Features {
-			if hole.Kind!="pad" || hole.X==nil || hole.Y==nil || normalizeDrillType(hole.DrillType)=="" { continue }
+			if hole.Kind!="pad" || hole.X==nil || hole.Y==nil { continue }
+			if normalizeDrillType(hole.DrillType)=="" {
+				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-DRILL-TYPE-%s-%d",layer.Name,i),Severity:"warning",Rule:"PCB-DRILL-TYPE-UNSUPPORTED",Layer:layer.Name,X:*hole.X,Y:*hole.Y,Message:"钻孔工具类型未知，跳过孔到孔间距检查"})
+				continue
+			}
 			dia,valid:=symbolDiameter(layer.Symbols,hole.Symbol)
 			if !valid { continue }
 			holes=append(holes,drillHoleRecord{layer:layer.Name,index:i,x:*hole.X,y:*hole.Y,diameter:dia,span:spanSet})
