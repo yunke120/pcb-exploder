@@ -48,6 +48,7 @@ type NetClassRule struct {
 	MinElectricalClearanceMM float64 `json:"minElectricalClearanceMm,omitempty"`
 	MinBoardEdgeClearanceMM float64 `json:"minBoardEdgeClearanceMm,omitempty"`
 	MinSolderMaskExpansionMM float64 `json:"minSolderMaskExpansionMm,omitempty"`
+	CurrentSizingModel string `json:"currentSizingModel,omitempty"`
 }
 
 func DefaultRules() Rules {
@@ -201,16 +202,24 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		maxTrackWidth := rules.MinTrackWidthMM
 		for _, netRule := range rules.NetRules { maxTrackWidth = math.Max(maxTrackWidth, netRule.MinTrackWidthMM) }
 		for _, classRule := range rules.NetClasses { maxTrackWidth = math.Max(maxTrackWidth, classRule.MinTrackWidthMM) }
+		for _,p:=range prims {
+			if p.kind!="line" && p.kind!="arc" { continue }
+			required,_:=trackWidthRequirement(p.net,&layer,rules)
+			maxTrackWidth=math.Max(maxTrackWidth,required)
+		}
 		if maxTrackWidth > 0 {
 			for _, p := range prims {
 				if p.kind != "line" && p.kind != "arc" { continue }
 				width := 2 * p.r
-				required := trackWidthRequirement(p.net, rules)
+				required,model := trackWidthRequirement(p.net,&layer,rules)
 				if required > 0 && width+1e-9 < required {
+					ruleName:="PCB-MIN-TRACK-WIDTH"
+					message:=fmt.Sprintf("走线宽度 %.4f mm 小于规则要求 %.4f mm",width,required)
+					if model!="" { ruleName="PCB-IPC2221-MIN-TRACK-WIDTH"; message=fmt.Sprintf("按 IPC-2221 经验公式估算，走线宽度 %.4f mm 小于载流要求 %.4f mm",width,required) }
 					report.Findings = append(report.Findings, Finding{
 						ID: fmt.Sprintf("DRC-WIDTH-%s-%d", layer.Name, p.index), Severity: "error",
-						Rule: "PCB-MIN-TRACK-WIDTH", Layer: layer.Name, NetA: p.net, NetClassA: netClassName(p.net, rules),
-						Message: fmt.Sprintf("走线宽度 %.4f mm 小于规则要求 %.4f mm", width, required),
+						Rule: ruleName, Layer: layer.Name, NetA: p.net, NetClassA: netClassName(p.net, rules),
+						Message: message,
 						X: (p.x1+p.x2)/2, Y: (p.y1+p.y2)/2, ActualMM: width, RequiredMM: required,
 					})
 				}
@@ -263,7 +272,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		clearanceRuleEnabled = clearanceRuleEnabled || netRule.MinClearanceMM > 0
 	}
 	for _, classRule := range rules.NetClasses {
-		trackRuleEnabled = trackRuleEnabled || classRule.MinTrackWidthMM > 0
+		trackRuleEnabled = trackRuleEnabled || classRule.MinTrackWidthMM > 0 || strings.EqualFold(classRule.CurrentSizingModel,"IPC-2221")
 		clearanceRuleEnabled = clearanceRuleEnabled || classRule.MinCopperClearanceMM > 0 || classRule.MinElectricalClearanceMM > 0 || classRule.MinCreepageMM > 0
 	}
 	for netName, className := range rules.NetClassAssignments {
@@ -282,7 +291,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				Message: fmt.Sprintf("高压网络类别 %s 已设置工作电压 %.1f V，但未配置：%s；本阶段不会自动推导绝缘限值", className, classRule.WorkingVoltageV, join(missing)),
 			})
 		}
-		if classRule.DesignCurrentA > 0 && (classRule.MinTrackWidthMM <= 0 || classRule.CopperThicknessUM <= 0 || classRule.MaxTempRiseC <= 0) {
+		if classRule.DesignCurrentA > 0 && (classRule.CopperThicknessUM <= 0 || classRule.MaxTempRiseC <= 0 || (classRule.MinTrackWidthMM <= 0 && !strings.EqualFold(classRule.CurrentSizingModel,"IPC-2221"))) {
 			missing := []string{}
 			if classRule.MinTrackWidthMM <= 0 { missing = append(missing, "minTrackWidthMm") }
 			if classRule.CopperThicknessUM <= 0 { missing = append(missing, "copperThicknessUm") }
@@ -319,9 +328,30 @@ func netClassFor(netName string, rules Rules) (string, NetClassRule) {
 	return className, rules.NetClasses[className]
 }
 
-func trackWidthRequirement(netName string, rules Rules) float64 {
+func trackWidthRequirement(netName string, layer *odb.OdbLayer, rules Rules) (float64,string) {
 	_, classRule := netClassFor(netName, rules)
-	return math.Max(rules.MinTrackWidthMM, math.Max(rules.NetRules[netName].MinTrackWidthMM, classRule.MinTrackWidthMM))
+	required:=math.Max(rules.MinTrackWidthMM,math.Max(rules.NetRules[netName].MinTrackWidthMM,classRule.MinTrackWidthMM))
+	if !strings.EqualFold(strings.TrimSpace(classRule.CurrentSizingModel),"IPC-2221") { return required,"" }
+	external:=false
+	switch layer.Meta.Kind {
+	case "topCopper","bottomCopper": external=true
+	case "innerCopper":
+	default: return required,""
+	}
+	derived,ok:=ipc2221MinimumTrackWidth(classRule.DesignCurrentA,classRule.CopperThicknessUM,classRule.MaxTempRiseC,external)
+	if !ok { return required,"" }
+	if derived>required { return derived,"IPC-2221" }
+	return required,""
+}
+
+func ipc2221MinimumTrackWidth(currentA,copperThicknessUM,tempRiseC float64,external bool) (float64,bool) {
+	if currentA<=0 || copperThicknessUM<=0 || tempRiseC<=0 || math.IsNaN(currentA) || math.IsNaN(copperThicknessUM) || math.IsNaN(tempRiseC) { return 0,false }
+	k:=0.024
+	if external { k=0.048 }
+	areaMil2:=math.Pow(currentA/(k*math.Pow(tempRiseC,0.44)),1/0.725)
+	thicknessMil:=copperThicknessUM/25.4
+	widthMM:=areaMil2/thicknessMil*0.0254
+	return widthMM,widthMM>0 && !math.IsInf(widthMM,0) && !math.IsNaN(widthMM)
 }
 
 func clearanceRequirement(netA, netB string, rules Rules) float64 {
