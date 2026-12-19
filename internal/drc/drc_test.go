@@ -457,7 +457,7 @@ func TestNegativeLayerReconstructionStillWarnsUntilNetAttributionExists(t *testi
 	}}
 	report := Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},Rules{Name:"test",MinClearanceMM:0.2})
 	if report.Summary.Errors != 0 || report.Summary.Warnings != 1 { t.Fatalf("expected only a coverage warning, got %+v",report) }
-	if report.Findings[0].Rule != "DRC-GEOMETRY-UNSUPPORTED-NET-ATTRIBUTION" { t.Fatalf("unexpected finding: %+v",report.Findings[0]) }
+	if report.Findings[0].Rule != "DRC-GEOMETRY-PARTIAL-NET-ATTRIBUTION" { t.Fatalf("unexpected finding: %+v",report.Findings[0]) }
 }
 
 func TestRunReportsMalformedEDADataCoverageWarning(t *testing.T) {
