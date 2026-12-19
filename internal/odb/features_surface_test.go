@@ -17,16 +17,19 @@ OB 0.2 0.2 H
 OS 0.8 0.2
 OS 0.8 0.8
 OS 0.2 0.8
+OS 0.2 0.2
 OE
 OB 0.35 0.35 I
 OS 0.65 0.35
 OS 0.65 0.65
 OS 0.35 0.65
+OS 0.35 0.35
 OE
 OB 2 0 I
 OS 3 0
 OS 3 1
 OS 2 1
+OS 2 0
 OE
 SE`)
 	if len(parsed.features) != 1 { t.Fatalf("expected one surface feature, got %d", len(parsed.features)) }

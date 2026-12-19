@@ -48,12 +48,12 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 			switch strings.TrimSpace(strings.TrimPrefix(upper, "UNITS=")) {
 			case "MM": unitFactor = 1
 			case "INCH": unitFactor = inchToMm
-			default: return nil, true
+			default: return nil, false
 			}
 			break
 		}
 	}
-	if unitFactor == 0 { return nil, true } // ODB++ profile requires an explicit UNITS record.
+	if unitFactor == 0 { return nil, false } // ODB++ profile requires an explicit UNITS record.
 	var contours []OdbContour
 	var current [][]float64
 	currentType := ""

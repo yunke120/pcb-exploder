@@ -44,7 +44,9 @@ export interface OdbFeature {
   attributes?: Record<string, string>
   drillType?: string
   poly?: number[][] // 外轮廓点 [x,y] mm
-  holes?: number[][][] // 内孔轮廓
+  holes?: number[][][] // 旧版内孔轮廓（兼容）
+  contours?: OdbContour[] // 完整 Surface 轮廓：多岛、孔及任意嵌套层级
+  geometryIncomplete?: boolean // true 表示部分轮廓无效或未支持
 }
 
 export interface OdbLayer {
