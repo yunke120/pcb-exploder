@@ -45,6 +45,24 @@ type EDAFeatureAssignment struct {
 	FeatureType string `json:"featureType"`
 }
 
+// PlaneFeatureAssignments returns FID L features referenced by PLN subnets.
+// On negative copper layers these laminate features can identify the surrounding
+// background-copper component, but only when geometric containment is unambiguous.
+func (d *EDAData) PlaneFeatureAssignments(layerName string) map[int][]EDAFeatureAssignment {
+	out:=map[int][]EDAFeatureAssignment{}
+	if d==nil { return out }
+	for _,net:=range d.Nets {
+		for _,subnet:=range net.Subnets {
+			if !strings.EqualFold(subnet.Type,"PLN") { continue }
+			for _,ref:=range subnet.Features {
+				if !strings.EqualFold(ref.LayerName,layerName) || !strings.EqualFold(ref.Type,"L") { continue }
+				out[ref.FeatureIndex]=append(out[ref.FeatureIndex],EDAFeatureAssignment{NetIndex:net.Index,NetName:net.Name,SubnetType:subnet.Type,FeatureType:ref.Type})
+			}
+		}
+	}
+	return out
+}
+
 // FeatureAssignments returns the EDA net/subnet owners for feature indexes on
 // one layer. The caller must respect FeatureType: L references laminate, not copper.
 func (d *EDAData) FeatureAssignments(layerName, featureType string) map[int][]EDAFeatureAssignment {
