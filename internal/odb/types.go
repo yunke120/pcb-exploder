@@ -63,6 +63,8 @@ type Net struct {
 	Name          string   `json:"name"`
 	PrimitiveIdxs []int    `json:"primitiveIdxs"`
 	Explicit      bool     `json:"explicit"`
+	Conflict      bool     `json:"conflict,omitempty"`
+	ConflictNetNames []string `json:"conflictNetNames,omitempty"`
 }
 
 // OdbLayer 图层，对应 odb.ts OdbLayer。

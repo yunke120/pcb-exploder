@@ -62,7 +62,7 @@ function formatMm(v: number): string {
 
 <template>
   <Collapsible
-    v-if="totalNets > 0"
+    v-if="totalNets > 0 || conflicts.length > 0"
     title="网络高亮"
     :badge="selectedCount > 0 ? `已选 ${selectedCount}` : `${totalNets}`"
     :open="netPanel.open.value"

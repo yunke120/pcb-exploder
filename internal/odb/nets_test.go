@@ -83,3 +83,58 @@ func TestSegmentDoesNotJoinSurfaceOnlyInsideHole(t *testing.T) {
 		t.Fatal("segment entirely inside a surface hole must not connect to copper")
 	}
 }
+
+
+func TestComputeOdbNetsReportsConflictingNetNames(t *testing.T) {
+	layer := testLayer(
+		OdbFeature{Kind: "pad", Symbol: 1, Polarity: "P", X: fp(0), Y: fp(0)},
+		testLine(0, 0, 2, 0),
+		OdbFeature{Kind: "pad", Symbol: 1, Polarity: "P", X: fp(2), Y: fp(0)},
+	)
+	nl := &Netlist{
+		NetNames: []string{"", "POWER_A", "POWER_B"},
+		Seeds: []NetlistSeed{
+			{Netref: 1, X: 0, Y: 0},
+			{Netref: 2, X: 2, Y: 0},
+		},
+	}
+	nets := ComputeOdbNets(&layer, nl)
+	if len(nets) != 1 {
+		t.Fatalf("physically connected copper with conflicting net refs should remain one component, got %#v", nets)
+	}
+	got := nets[0]
+	if !got.Conflict {
+		t.Fatalf("expected a net-name conflict, got %#v", got)
+	}
+	if got.Explicit {
+		t.Fatalf("conflicted component must not be exposed as a valid explicit net: %#v", got)
+	}
+	if len(got.PrimitiveIdxs) != 3 {
+		t.Fatalf("conflict component should contain both pads and connecting track, got %#v", got.PrimitiveIdxs)
+	}
+	if len(got.ConflictNetNames) != 2 || got.ConflictNetNames[0] != "POWER_A" || got.ConflictNetNames[1] != "POWER_B" {
+		t.Fatalf("unexpected conflicting net names: %#v", got.ConflictNetNames)
+	}
+}
+
+func TestComputeOdbNetsKeepsSingleNetNameAcrossComponent(t *testing.T) {
+	layer := testLayer(
+		OdbFeature{Kind: "pad", Symbol: 1, Polarity: "P", X: fp(0), Y: fp(0)},
+		testLine(0, 0, 2, 0),
+		OdbFeature{Kind: "pad", Symbol: 1, Polarity: "P", X: fp(2), Y: fp(0)},
+	)
+	nl := &Netlist{
+		NetNames: []string{"", "POWER_A"},
+		Seeds: []NetlistSeed{
+			{Netref: 1, X: 0, Y: 0},
+			{Netref: 1, X: 2, Y: 0},
+		},
+	}
+	nets := ComputeOdbNets(&layer, nl)
+	if len(nets) != 1 || !nets[0].Explicit || nets[0].Conflict || nets[0].Name != "POWER_A" {
+		t.Fatalf("a single netref should retain normal explicit-net behavior, got %#v", nets)
+	}
+	if len(nets[0].PrimitiveIdxs) != 3 {
+		t.Fatalf("all connected primitives should inherit the single netref, got %#v", nets[0].PrimitiveIdxs)
+	}
+}

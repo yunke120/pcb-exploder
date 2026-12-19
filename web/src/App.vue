@@ -240,6 +240,18 @@ const spacingMarks = computed<SpacingMark[]>(() => {
 
 // 跨层合并：仅对“显式命名”的网络按名称归并，每个网名只产生一条。
 // 以 “Net” 开头的名称（解析器合成的占位名）不参与网络高亮。
+const netConflicts = computed(() =>
+  items.value.flatMap((layer) =>
+    (layer.nets ?? [])
+      .filter((net) => net.conflict)
+      .map((net) => ({
+        layerName: layer.meta.name,
+        netNames: net.conflictNetNames ?? [],
+        primitiveCount: net.primitiveIdxs.length,
+      })),
+  ),
+)
+
 const mergedNets = computed<MergedNet[]>(() => {
   const byName = new Map<string, MergedNet>()
   for (const layer of items.value) {

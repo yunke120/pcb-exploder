@@ -469,53 +469,68 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		}
 	}
 
-	// ---- 传播：每个连通分量取其成员已知网名的众数，赋给全体成员 ----
-	compCounts := make(map[int]*countMap)
-	var compOrder []int // root 首次出现顺序（仅保证确定性遍历）
+	// ---- 按物理连通分量汇总显式网名 ----
+	// 一个物理连通分量若包含多个不同 netref，必须报告冲突，不能用众数
+	// 把短路网络静默归并成其中一个网名。
+	componentMembers := make(map[int][]int)
+	var componentOrder []int
+	componentRefs := make(map[int][]int)
+	componentRefSeen := make(map[int]map[int]bool)
 	for i := 0; i < n; i++ {
-		nr := featNet[i]
-		if nr <= 0 {
-			continue
-		}
 		r := find(i)
-		cm, ok := compCounts[r]
-		if !ok {
-			cm = newCountMap()
-			compCounts[r] = cm
-			compOrder = append(compOrder, r)
+		if _, ok := componentMembers[r]; !ok {
+			componentOrder = append(componentOrder, r)
 		}
-		cm.inc(nr)
-	}
-	compFinal := make(map[int]int)
-	for _, r := range compOrder {
-		m := compCounts[r]
-		bestNr, bestC := -1, -1
-		for _, nr := range m.order {
-			if c := m.get(nr); c > bestC {
-				bestC = c
-				bestNr = nr
+		componentMembers[r] = append(componentMembers[r], i)
+		if nr := featNet[i]; nr > 0 {
+			if componentRefSeen[r] == nil {
+				componentRefSeen[r] = make(map[int]bool)
 			}
-		}
-		compFinal[r] = bestNr
-	}
-	for i := 0; i < n; i++ {
-		if featNet[i] > 0 {
-			continue
-		}
-		if nr, ok := compFinal[find(i)]; ok && nr > 0 {
-			featNet[i] = nr
+			if !componentRefSeen[r][nr] {
+				componentRefSeen[r][nr] = true
+				componentRefs[r] = append(componentRefs[r], nr)
+			}
 		}
 	}
 
-	// ---- 组装 Net[]：已绑定网名 → 显式网络；未绑定 → 按连通分量合成网络 ----
+	// 保留现有前端契约：同一个显式网名的多个物理分量仍聚合为一个 Net。
 	byNet := newOrderedIntMap()
-	for i := 0; i < n; i++ {
-		nr := featNet[i]
-		if nr <= 0 {
-			continue
+	conflicts := make([]Net, 0)
+	unassignedByRoot := newOrderedIntMap()
+	for _, r := range componentOrder {
+		idxs := componentMembers[r]
+		refs := componentRefs[r]
+		switch len(refs) {
+		case 0:
+			for _, idx := range idxs {
+				unassignedByRoot.append(r, idx)
+			}
+		case 1:
+			for _, idx := range idxs {
+				byNet.append(refs[0], idx)
+			}
+		default:
+			conflictNames := make([]string, 0, len(refs))
+			for _, nr := range refs {
+				name := ""
+				if nr < len(netNames) {
+					name = netNames[nr]
+				}
+				if name == "" {
+					name = fmt.Sprintf("$%d", nr)
+				}
+				conflictNames = append(conflictNames, name)
+			}
+			conflicts = append(conflicts, Net{
+				Name: "网名冲突",
+				PrimitiveIdxs: append([]int(nil), idxs...),
+				Explicit: false,
+				Conflict: true,
+				ConflictNetNames: conflictNames,
+			})
 		}
-		byNet.append(nr, i)
 	}
+
 	nets := []Net{}
 	id := 0
 	for _, nr := range byNet.order {
@@ -530,12 +545,10 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		nets = append(nets, Net{ID: id, Name: name, PrimitiveIdxs: idxs, Explicit: true})
 		id++
 	}
-	unassignedByRoot := newOrderedIntMap()
-	for i := 0; i < n; i++ {
-		if featNet[i] > 0 {
-			continue
-		}
-		unassignedByRoot.append(find(i), i)
+	for _, conflict := range conflicts {
+		conflict.ID = id
+		nets = append(nets, conflict)
+		id++
 	}
 	synth := 1
 	for _, r := range unassignedByRoot.order {
