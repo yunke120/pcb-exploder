@@ -52,6 +52,8 @@ type Finding struct {
 	Layer       string  `json:"layer,omitempty"`
 	NetA        string  `json:"netA,omitempty"`
 	NetB        string  `json:"netB,omitempty"`
+	NetClassA   string  `json:"netClassA,omitempty"`
+	NetClassB   string  `json:"netClassB,omitempty"`
 	X           float64 `json:"x,omitempty"`
 	Y           float64 `json:"y,omitempty"`
 	ActualMM    float64 `json:"actualMm,omitempty"`
@@ -123,7 +125,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				if required > 0 && width+1e-9 < required {
 					report.Findings = append(report.Findings, Finding{
 						ID: fmt.Sprintf("DRC-WIDTH-%s-%d", layer.Name, p.index), Severity: "error",
-						Rule: "PCB-MIN-TRACK-WIDTH", Layer: layer.Name, NetA: p.net,
+						Rule: "PCB-MIN-TRACK-WIDTH", Layer: layer.Name, NetA: p.net, NetClassA: netClassName(p.net, rules),
 						Message: fmt.Sprintf("走线宽度 %.4f mm 小于规则要求 %.4f mm", width, required),
 						X: (p.x1+p.x2)/2, Y: (p.y1+p.y2)/2, ActualMM: width, RequiredMM: required,
 					})
@@ -149,7 +151,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 						report.Findings = append(report.Findings, Finding{
 							ID: fmt.Sprintf("DRC-CLEARANCE-%s-%d-%d", layer.Name, a.index, b.index),
 							Severity: "error", Rule: "PCB-MIN-COPPER-CLEARANCE", Layer: layer.Name,
-							NetA: a.net, NetB: b.net,
+							NetA: a.net, NetB: b.net, NetClassA: netClassName(a.net, rules), NetClassB: netClassName(b.net, rules),
 							Message: fmt.Sprintf("异网铜间距 %.4f mm 小于规则要求 %.4f mm", d, required),
 							X: x, Y: y, ActualMM: d, RequiredMM: required,
 						})
@@ -187,6 +189,8 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	return report
 }
 
+
+func netClassName(netName string, rules Rules) string { return rules.NetClassAssignments[netName] }
 
 func netClassFor(netName string, rules Rules) (string, NetClassRule) {
 	className := rules.NetClassAssignments[netName]
