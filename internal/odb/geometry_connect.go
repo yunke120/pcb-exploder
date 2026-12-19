@@ -170,3 +170,7 @@ func segmentTouchesSurfaceWithRadius(f *OdbFeature,ax,ay,bx,by,radius float64) b
    }
    return out
  }
+
+func FeatureArcPolyline(f *OdbFeature, symbols map[int]OdbSymbol) [][2]float64 {
+	return arcPolyline(f, symbols)
+}

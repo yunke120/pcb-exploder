@@ -80,6 +80,7 @@ type primitive struct {
 	x1, y1, x2, y2 float64
 	r float64
 	contours [][][2]float64
+	path [][2]float64
 }
 
 func Run(design *odb.OdbDesign, rules Rules) Report {
@@ -119,7 +120,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		for _, classRule := range rules.NetClasses { maxTrackWidth = math.Max(maxTrackWidth, classRule.MinTrackWidthMM) }
 		if maxTrackWidth > 0 {
 			for _, p := range prims {
-				if p.kind != "line" { continue }
+				if p.kind != "line" && p.kind != "arc" { continue }
 				width := 2 * p.r
 				required := trackWidthRequirement(p.net, rules)
 				if required > 0 && width+1e-9 < required {
@@ -286,6 +287,11 @@ func buildPrimitives(layer *odb.OdbLayer) []primitive {
 			if f.X1 != nil && f.Y1 != nil && f.X2 != nil && f.Y2 != nil {
 				out = append(out, primitive{index:i, net:netByIndex[i], kind:"line", x1:*f.X1, y1:*f.Y1, x2:*f.X2, y2:*f.Y2, r:r})
 			}
+		case "arc":
+			path := odb.FeatureArcPolyline(&f, layer.Symbols)
+			if len(path) >= 2 {
+				out = append(out, primitive{index:i, net:netByIndex[i], kind:"arc", x1:path[0][0], y1:path[0][1], x2:path[len(path)-1][0], y2:path[len(path)-1][1], r:r, path:path})
+			}
 		}
 	}
 	return out
@@ -293,8 +299,10 @@ func buildPrimitives(layer *odb.OdbLayer) []primitive {
 
 func primitiveDistance(a, b primitive) (float64, float64, float64) {
 	if len(a.contours) > 0 && len(b.contours) > 0 { return polygonPolygonDistance(a.contours, b.contours) }
-	if len(a.contours) > 0 { return polygonSegmentDistance(a.contours, b.x1, b.y1, b.x2, b.y2, b.r) }
-	if len(b.contours) > 0 { return polygonSegmentDistance(b.contours, a.x1, a.y1, a.x2, a.y2, a.r) }
+	if len(a.contours) > 0 { return polygonPathDistance(a.contours, primitivePath(b), b.r) }
+	if len(b.contours) > 0 { return polygonPathDistance(b.contours, primitivePath(a), a.r) }
+	pa,pb:=primitivePath(a),primitivePath(b)
+	if len(pa)>0 && len(pb)>0 { d,x,y:=pathPathDistance(pa,pb); d-=a.r+b.r; if d<0 { d=0 }; return d,x,y }
 	p, q := segmentClosest(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)
 	d := math.Hypot(q[0]-p[0], q[1]-p[1]) - a.r - b.r
 	if d < 0 { d = 0 }
@@ -362,7 +370,7 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 				reason = "焊盘符号尺寸无效，无法生成铜轮廓"
 			}
 		case "arc":
-			reason = "圆弧走线尚未纳入间距几何计算"
+			if _, ok := layer.Symbols[f.Symbol]; !ok { reason = "圆弧走线引用了缺失的符号定义" } else if len(odb.FeatureArcPolyline(&f, layer.Symbols)) < 2 { reason = "圆弧参数无效，无法生成走线轮廓" }
 		case "surface":
 			reason = "铺铜面及其内孔尚未纳入间距几何计算"
 		default:
@@ -385,18 +393,22 @@ func supportedPadSymbol(kind string) bool {
 }
 
 func primitiveMinX(p primitive) float64 {
+	if len(p.path)>0 { v:=math.Inf(1); for _,q:=range p.path { v=math.Min(v,q[0]) }; return v-p.r }
 	if len(p.contours)==0 { return math.Min(p.x1,p.x2)-p.r }
 	v:=math.Inf(1); for _,c:=range p.contours { for _,q:=range c { v=math.Min(v,q[0]) } }; return v
 }
 func primitiveMaxX(p primitive) float64 {
+	if len(p.path)>0 { v:=math.Inf(-1); for _,q:=range p.path { v=math.Max(v,q[0]) }; return v+p.r }
 	if len(p.contours)==0 { return math.Max(p.x1,p.x2)+p.r }
 	v:=math.Inf(-1); for _,c:=range p.contours { for _,q:=range c { v=math.Max(v,q[0]) } }; return v
 }
 func primitiveMinY(p primitive) float64 {
+	if len(p.path)>0 { v:=math.Inf(1); for _,q:=range p.path { v=math.Min(v,q[1]) }; return v-p.r }
 	if len(p.contours)==0 { return math.Min(p.y1,p.y2)-p.r }
 	v:=math.Inf(1); for _,c:=range p.contours { for _,q:=range c { v=math.Min(v,q[1]) } }; return v
 }
 func primitiveMaxY(p primitive) float64 {
+	if len(p.path)>0 { v:=math.Inf(-1); for _,q:=range p.path { v=math.Max(v,q[1]) }; return v+p.r }
 	if len(p.contours)==0 { return math.Max(p.y1,p.y2)+p.r }
 	v:=math.Inf(-1); for _,c:=range p.contours { for _,q:=range c { v=math.Max(v,q[1]) } }; return v
 }
@@ -437,4 +449,29 @@ func polygonSegmentDistance(contours [][][2]float64, ax,ay,bx,by,radius float64)
 func segmentPairDistance(a,b,c,d [2]float64) (float64,float64,float64) {
 	p,q:=segmentClosest(a[0],a[1],b[0],b[1],c[0],c[1],d[0],d[1])
 	return math.Hypot(q[0]-p[0],q[1]-p[1]),(p[0]+q[0])/2,(p[1]+q[1])/2
+}
+
+func primitivePath(p primitive) [][2]float64 {
+	if len(p.path)>0 { return p.path }
+	return [][2]float64{{p.x1,p.y1},{p.x2,p.y2}}
+}
+func pathPathDistance(a,b [][2]float64) (float64,float64,float64) {
+	best:=math.Inf(1); var bx,by float64
+	for i:=0;i+1<len(a);i++ { for j:=0;j+1<len(b);j++ {
+		d,x,y:=segmentPairDistance(a[i],a[i+1],b[j],b[j+1])
+		if d<best { best,bx,by=d,x,y }
+	} }
+	return best,bx,by
+}
+func polygonPathDistance(contours [][][2]float64,path [][2]float64,radius float64) (float64,float64,float64) {
+	for _,p:=range path { if polygonContains(contours,p[0],p[1]) { return 0,p[0],p[1] } }
+	best:=math.Inf(1); var bx,by float64
+	for _,poly:=range contours { for i,p:=range poly { q:=poly[(i+1)%len(poly)]
+		for j:=0;j+1<len(path);j++ {
+			d,x,y:=segmentPairDistance(path[j],path[j+1],p,q)
+			if d<best { best,bx,by=d,x,y }
+		}
+	} }
+	best-=radius; if best<0 { best=0 }
+	return best,bx,by
 }

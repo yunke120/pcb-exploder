@@ -220,3 +220,27 @@ func TestDonutPadHoleIsNotTreatedAsCopper(t *testing.T) {
 		}
 	}
 }
+
+func TestArcCopperClearanceAndWidthAreChecked(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "SW", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "HV", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "TOP",
+		Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.1, H: 0.1}},
+		Features: []odb.OdbFeature{
+			{Kind: "arc", Symbol: 1, Polarity: "P", X1: ptr(1), Y1: ptr(0), X2: ptr(-1), Y2: ptr(0), Cx: ptr(0), Cy: ptr(0), ArcCW: false},
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(-1), Y1: ptr(1.08), X2: ptr(1), Y2: ptr(1.08)},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test", MinTrackWidthMM: 0.12, MinClearanceMM: 0.1})
+	var arcWidth, clearance bool
+	for _, f := range report.Findings {
+		if f.Rule == "PCB-MIN-TRACK-WIDTH" && f.NetA == "SW" { arcWidth=true }
+		if f.Rule == "PCB-MIN-COPPER-CLEARANCE" { clearance=true }
+		if f.Rule == "DRC-GEOMETRY-UNSUPPORTED" { t.Fatalf("valid arc should be included in geometry checks: %+v", f) }
+	}
+	if !arcWidth || !clearance { t.Fatalf("expected arc width and clearance findings, got %+v", report.Findings) }
+}
