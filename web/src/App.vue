@@ -658,6 +658,7 @@ watch(
         <h1>PCB 爆炸图查看器</h1>
         <span class="sub">ODB++ Layer Exploder · Go 版</span>
       </div>
+      <a href="/drc" class="header__stat" style="text-decoration:none; color:#8dbdff">DRC 审查</a>
       <div v-if="hasRenderable" class="header__stats">
         <span class="header__stat">
           图层 <b>{{ visibleItems.length }}</b
