@@ -91,7 +91,7 @@ func TestParseProfileViewBoxIncludesArcExtentsAndMMUnits(t *testing.T) {
 	input:=`UNITS=MM
 S P 0
 OB 0 0 I
-OC 10 0 5 0 Y
+OC 10 0 5 0 N
 OS 0 0
 OE
 SE`
