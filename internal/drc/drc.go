@@ -216,7 +216,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				}
 			}
 		}
-		maxClearance := maximumClearanceRequirement(rules)
+		maxClearance := math.Max(maximumClearanceRequirement(rules), maximumCreepageRequirement(rules))
 		if maxClearance > 0 {
 			for i := 0; i < len(prims); i++ {
 				for j := i+1; j < len(prims); j++ {
@@ -226,12 +226,14 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 					if bMinX > aMaxX+maxClearance { break }
 					if a.net == "" || b.net == "" || a.net == b.net { continue }
 					required := clearanceRequirement(a.net, b.net, rules)
-					if required <= 0 { continue }
+					creepageRequired := creepageRequirement(a.net,b.net,rules)
+					threshold:=math.Max(required,creepageRequired)
+					if threshold <= 0 { continue }
 					aMinY, aMaxY := primitiveMinY(a), primitiveMaxY(a)
 					bMinY, bMaxY := primitiveMinY(b), primitiveMaxY(b)
-					if bMinY > aMaxY+required || aMinY > bMaxY+required { continue }
+					if bMinY > aMaxY+threshold || aMinY > bMaxY+threshold { continue }
 					d, x, y := primitiveDistance(a, b)
-					if d+1e-9 < required {
+					if required>0 && d+1e-9 < required {
 						report.Findings = append(report.Findings, Finding{
 							ID: fmt.Sprintf("DRC-CLEARANCE-%s-%d-%d", layer.Name, a.index, b.index),
 							Severity: "error", Rule: clearanceRuleName(a.net,b.net,rules), Layer: layer.Name,
@@ -239,6 +241,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 							Message: clearanceFindingMessage(a.net,b.net,d,required,rules),
 							X: x, Y: y, ActualMM: d, RequiredMM: required,
 						})
+					}
+					if creepageRequired>0 && d+1e-9<creepageRequired {
+						report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:fmt.Sprintf("异网铜间二维直线距离 %.4f mm 低于配置爬电距离 %.4f mm；尚未沿板面槽孔路径计算，需进一步复核",d,creepageRequired),X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
 					}
 				}
 			}
@@ -332,6 +337,19 @@ func clearanceRequirement(netA, netB string, rules Rules) float64 {
 	return required
 }
 
+
+
+func creepageRequirement(netA,netB string,rules Rules) float64 {
+	_,a:=netClassFor(netA,rules)
+	_,b:=netClassFor(netB,rules)
+	return math.Max(a.MinCreepageMM,b.MinCreepageMM)
+}
+
+func maximumCreepageRequirement(rules Rules) float64 {
+	maximum:=0.0
+	for _,classRule:=range rules.NetClasses { maximum=math.Max(maximum,classRule.MinCreepageMM) }
+	return maximum
+}
 
 func clearanceRuleName(netA,netB string,rules Rules) string {
 	classA,ruleA:=netClassFor(netA,rules)
