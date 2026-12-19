@@ -1,0 +1,109 @@
+package odb
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// EDAData is the connectivity-oriented <step>/eda/data model.
+type EDAData struct {
+	Units string `json:"units,omitempty"`
+	LayerNames []string `json:"layerNames"`
+	Nets []EDANet `json:"nets"`
+	NetAttributeNames map[int]string `json:"netAttributeNames,omitempty"`
+	NetAttributeText map[int]string `json:"netAttributeText,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+type EDANet struct {
+	Index int `json:"index"`
+	Name string `json:"name"`
+	ID string `json:"id,omitempty"`
+	Attributes string `json:"attributes,omitempty"`
+	Subnets []EDASubnet `json:"subnets,omitempty"`
+}
+
+type EDASubnet struct {
+	Type string `json:"type"`
+	Parameters []string `json:"parameters,omitempty"`
+	Features []EDAFeatureRef `json:"features,omitempty"`
+}
+
+type EDAFeatureRef struct {
+	Type string `json:"type"` // C=copper, L=laminate, H=hole
+	LayerIndex int `json:"layerIndex"`
+	LayerName string `json:"layerName,omitempty"`
+	FeatureIndex int `json:"featureIndex"`
+}
+
+func parseEDAData(text string) (*EDAData, error) {
+	data := &EDAData{LayerNames: []string{}, Nets: []EDANet{}, NetAttributeNames: map[int]string{}, NetAttributeText: map[int]string{}}
+	currentNet, currentSubnet := -1, -1
+	inLayerList := false
+	for lineNo, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") { continue }
+		fields := strings.Fields(line)
+		if len(fields) == 0 { continue }
+		if inLayerList && !isEDARecord(fields[0]) {
+			data.LayerNames = append(data.LayerNames, fields...)
+			continue
+		}
+		inLayerList = false
+		switch {
+		case strings.HasPrefix(strings.ToUpper(fields[0]), "UNITS="):
+			data.Units = strings.TrimSpace(strings.SplitN(fields[0], "=", 2)[1])
+		case strings.EqualFold(fields[0], "LYR"):
+			data.LayerNames = append(data.LayerNames, fields[1:]...)
+			inLayerList = true
+		case strings.HasPrefix(fields[0], "@"):
+			idx, err := strconv.Atoi(strings.TrimPrefix(fields[0], "@"))
+			if err != nil || len(fields) < 2 { data.Warnings = append(data.Warnings, fmt.Sprintf("line %d: malformed net attribute name", lineNo+1)); continue }
+			data.NetAttributeNames[idx] = strings.Join(fields[1:], " ")
+		case strings.HasPrefix(fields[0], "&"):
+			idx, err := strconv.Atoi(strings.TrimPrefix(fields[0], "&"))
+			if err != nil || len(fields) < 2 { data.Warnings = append(data.Warnings, fmt.Sprintf("line %d: malformed net attribute text", lineNo+1)); continue }
+			data.NetAttributeText[idx] = strings.Join(fields[1:], " ")
+		case strings.EqualFold(fields[0], "NET"):
+			parts := strings.Split(line, ";")
+			nameFields := strings.Fields(strings.TrimSpace(strings.TrimPrefix(parts[0], fields[0])))
+			if len(nameFields) == 0 { return nil, fmt.Errorf("eda/data line %d: NET record has no name", lineNo+1) }
+			net := EDANet{Index: len(data.Nets), Name: nameFields[0], Subnets: []EDASubnet{}}
+			if len(parts) > 1 { net.Attributes = strings.TrimSpace(parts[1]) }
+			for _, part := range parts[1:] {
+				for _, token := range strings.Fields(part) {
+					if strings.HasPrefix(strings.ToUpper(token), "ID=") { net.ID = token[3:] }
+				}
+			}
+			data.Nets = append(data.Nets, net)
+			currentNet, currentSubnet = len(data.Nets)-1, -1
+		case strings.EqualFold(fields[0], "SNT"):
+			if currentNet < 0 || len(fields) < 2 { data.Warnings = append(data.Warnings, fmt.Sprintf("line %d: SNT without NET or type", lineNo+1)); continue }
+			sub := EDASubnet{Type: strings.ToUpper(fields[1]), Parameters: append([]string(nil), fields[2:]...), Features: []EDAFeatureRef{}}
+			data.Nets[currentNet].Subnets = append(data.Nets[currentNet].Subnets, sub)
+			currentSubnet = len(data.Nets[currentNet].Subnets)-1
+		case strings.EqualFold(fields[0], "FID"):
+			if currentNet < 0 || currentSubnet < 0 || len(fields) < 4 { data.Warnings = append(data.Warnings, fmt.Sprintf("line %d: FID without SNT or incomplete fields", lineNo+1)); continue }
+			kind := strings.ToUpper(fields[1])
+			if kind != "C" && kind != "L" && kind != "H" { data.Warnings = append(data.Warnings, fmt.Sprintf("line %d: unsupported FID type %q", lineNo+1, fields[1])); continue }
+			layerIndex, e1 := strconv.Atoi(fields[2]); featureIndex, e2 := strconv.Atoi(fields[3])
+			if e1 != nil || e2 != nil || layerIndex < 0 || featureIndex < 0 { data.Warnings = append(data.Warnings, fmt.Sprintf("line %d: invalid FID indexes", lineNo+1)); continue }
+			ref := EDAFeatureRef{Type: kind, LayerIndex: layerIndex, FeatureIndex: featureIndex}
+			if layerIndex >= len(data.LayerNames) {
+				data.Warnings = append(data.Warnings, fmt.Sprintf("line %d: FID layer index %d is outside LYR table", lineNo+1, layerIndex))
+			} else { ref.LayerName = data.LayerNames[layerIndex] }
+			data.Nets[currentNet].Subnets[currentSubnet].Features = append(data.Nets[currentNet].Subnets[currentSubnet].Features, ref)
+		}
+	}
+	if len(data.LayerNames) == 0 { data.Warnings = append(data.Warnings, "eda/data has no LYR layer table") }
+	return data, nil
+}
+
+func isEDARecord(token string) bool {
+	switch strings.ToUpper(token) {
+	case "HDR", "LYR", "PRP", "NET", "SNT", "FID", "PKG", "PIN", "TOP", "BOT", "UNITS":
+		return true
+	}
+	return strings.HasPrefix(token, "@") || strings.HasPrefix(token, "&") || strings.HasPrefix(strings.ToUpper(token), "UNITS=")
+}

@@ -105,6 +105,14 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 		profileContours, profileGeometryIncomplete = parseProfileContours(profileText)
 	}
 
+	var edaData *EDAData
+	var edaDataError string
+	if edaEntry, ok := m.find(step + "/eda/data"); ok {
+		var err error
+		edaData, err = parseEDAData(decodeText(edaEntry.Bytes))
+		if err != nil { edaDataError = err.Error() }
+	}
+
 	layers := []OdbLayer{}
 	matrixCopper := make([]MatrixLayer, 0)
 	for _, ml := range matrix { if isMatrixCopper(ml.Type) && ml.HasRow { matrixCopper = append(matrixCopper, ml) } }
@@ -176,7 +184,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 		layer.CopperGeometryApproximate = region.Approximate
 	}
 	viaLinks, shortCircuits := buildViaConnectivity(layers, matrixCopper)
-	return &OdbDesign{Layers: layers, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
+	return &OdbDesign{Layers: layers, EDAData: edaData, EDADataError: edaDataError, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
 }
 
 
