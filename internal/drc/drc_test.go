@@ -589,3 +589,23 @@ func TestRunDoesNotTreatSameNetPTHPadAsClearanceViolation(t *testing.T) {
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper}},Rules{Name:"test",MinDrillToCopperClearanceMM:0.2})
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" { t.Fatalf("same-net via pad must not be treated as clearance violation: %+v",f) } }
 }
+
+func TestRunChecksMinimumSolderMaskExpansion(t *testing.T) {
+	nets:=[]odb.Net{{ID:0,Name:"HV_BUS",PrimitiveIdxs:[]int{0},Explicit:true}}
+	copper:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+	},Nets:&nets}
+	mask:=odb.OdbLayer{Name:"soldermask_top",Meta:odb.LayerMeta{Kind:"topSolderMask"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1.2,H:1.2}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{copper,mask}},Rules{Name:"test",MinSolderMaskExpansionMM:0.15})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-SOLDER-MASK-EXPANSION" { if math.Abs(f.ActualMM-0.1)>1e-9 || f.RequiredMM!=0.15 { t.Fatalf("unexpected mask expansion: %+v",f) }; return } }
+	t.Fatalf("expected solder mask expansion finding: %+v",report.Findings)
+}
+
+func TestRunAcceptsSufficientSolderMaskExpansion(t *testing.T) {
+	copper:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)}}}
+	mask:=odb.OdbLayer{Name:"soldermask_top",Meta:odb.LayerMeta{Kind:"topSolderMask"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1.4,H:1.4}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{copper,mask}},Rules{Name:"test",MinSolderMaskExpansionMM:0.15})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-SOLDER-MASK-EXPANSION" { t.Fatalf("sufficient mask expansion was reported: %+v",f) } }
+}

@@ -21,17 +21,20 @@
       "maxTempRiseC": 0,
       "minCreepageMm": 0,
       "minElectricalClearanceMm": 0,
-      "minBoardEdgeClearanceMm": 0
+      "minBoardEdgeClearanceMm": 0,
+      "minSolderMaskExpansionMm": 0
     },
     "SWITCH_NODE": {
       "minTrackWidthMm": 0,
       "minCopperClearanceMm": 0,
-      "minBoardEdgeClearanceMm": 0
+      "minBoardEdgeClearanceMm": 0,
+      "minSolderMaskExpansionMm": 0
     },
     "POWER_RETURN": {
       "minTrackWidthMm": 0,
       "minCopperClearanceMm": 0,
-      "minBoardEdgeClearanceMm": 0
+      "minBoardEdgeClearanceMm": 0,
+      "minSolderMaskExpansionMm": 0
     }
   },
   "clearanceMatrix": {
@@ -51,5 +54,6 @@
   },
   "minCopperToBoardEdgeMm": 0,
   "minAnnularRingMm": 0,
-  "minDrillToCopperClearanceMm": 0
+  "minDrillToCopperClearanceMm": 0,
+  "minSolderMaskExpansionMm": 0
 }

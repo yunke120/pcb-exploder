@@ -19,6 +19,7 @@ type Rules struct {
 	MinCopperToBoardEdgeMM float64 `json:"minCopperToBoardEdgeMm,omitempty"`
 	MinAnnularRingMM float64 `json:"minAnnularRingMm,omitempty"`
 	MinDrillToCopperClearanceMM float64 `json:"minDrillToCopperClearanceMm,omitempty"`
+	MinSolderMaskExpansionMM float64 `json:"minSolderMaskExpansionMm,omitempty"`
 	NetRules             map[string]NetRule `json:"netRules,omitempty"`
 	NetClassAssignments  map[string]string `json:"netClassAssignments,omitempty"`
 	NetClasses           map[string]NetClassRule `json:"netClasses,omitempty"`
@@ -43,6 +44,7 @@ type NetClassRule struct {
 	MinCreepageMM float64 `json:"minCreepageMm,omitempty"`
 	MinElectricalClearanceMM float64 `json:"minElectricalClearanceMm,omitempty"`
 	MinBoardEdgeClearanceMM float64 `json:"minBoardEdgeClearanceMm,omitempty"`
+	MinSolderMaskExpansionMM float64 `json:"minSolderMaskExpansionMm,omitempty"`
 }
 
 func DefaultRules() Rules {
@@ -102,6 +104,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	if rules.MinAnnularRingMM > 0 || rules.MinDrillToCopperClearanceMM > 0 {
 		report.Findings = append(report.Findings, drillFindings(design, rules)...)
+	}
+	if solderMaskRulesEnabled(rules) {
+		report.Findings = append(report.Findings, solderMaskFindings(design, rules)...)
 	}
 	boardEdgeEnabled := boardEdgeRulesEnabled(rules)
 	boardProfileReady := len(design.ProfileContours) > 0 && !design.ProfileGeometryIncomplete
