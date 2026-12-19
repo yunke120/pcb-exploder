@@ -134,7 +134,7 @@ const otherPanel = usePersistentOpen('others', false)
           <span
             v-if="i.odb?.polarity === 'NEGATIVE'"
             class="tag"
-            :title="i.odb.copperGeometryError || (i.odb.copperGeometryReconstructed ? (i.odb.netAssignmentSource === 'eda-pln-fid-l' ? '铜区已重建；部分连通区域通过 PLN FID L 赋网，未归属区域见 DRC 覆盖警告' : '铜区已重建，但尚无可用 PLN FID L 网络映射') : '负极性铜区尚未重建')"
+            :title="i.odb.copperGeometryError || (i.odb.copperGeometryReconstructed ? (i.odb.netAssignmentSource === 'eda-pln-fid-l' ? '铜区已重建；连通区域通过 PLN FID L 尝试赋网，未归属区域见 DRC 覆盖警告' : '铜区已重建，但尚无可用 PLN FID L 网络映射') : '负极性铜区尚未重建')"
           >{{ i.odb.copperGeometryReconstructed ? '负极性铜区' : '未重建' }}</span>
         </label>
         <div v-if="shownLayers.length === 0" class="empty">没有匹配的图层</div>
