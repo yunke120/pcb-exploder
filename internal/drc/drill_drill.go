@@ -54,9 +54,13 @@ func drillDrillFindings(design *odb.OdbDesign,rules Rules) []Finding {
 			findings=append(findings,Finding{ID:"DRC-DRILL-DRILL-SLOTS-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-SLOT-UNSUPPORTED",Layer:layer.Name,Message:fmt.Sprintf("%d 条线槽/弧槽钻孔未参与孔到孔间距检查",unsupportedSlotCount)})
 		}
 	}
+	sort.Slice(holes,func(i,j int)bool{ if holes[i].x==holes[j].x { return holes[i].y<holes[j].y }; return holes[i].x<holes[j].x })
+	maxDiameter:=0.0
+	for _,hole:=range holes { maxDiameter=math.Max(maxDiameter,hole.diameter) }
 	for i:=0;i<len(holes);i++ {
 		for j:=i+1;j<len(holes);j++ {
 			a,b:=holes[i],holes[j]
+			if b.x-a.x>(a.diameter+maxDiameter)/2+rules.MinDrillToDrillClearanceMM { break }
 			if math.Hypot(a.x-b.x,a.y-b.y)<=0.02 { continue } // Same XY location is a stepped/multi-process hole.
 			overlaps:=false
 			for name:=range a.span { if b.span[name] { overlaps=true; break } }
