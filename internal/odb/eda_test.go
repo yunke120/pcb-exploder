@@ -52,3 +52,23 @@ FID L 1 5`)
 	laminate:=data.FeatureAssignments("plane","L")
 	if len(laminate[5])!=1 || laminate[5][0].FeatureType!="L" { t.Fatalf("laminate feature assignment lost: %+v",laminate) }
 }
+
+func TestPlaneFeatureAssignmentsOnlyReturnsLaminateFIDFromPLNSubnets(t *testing.T) {
+	data,err:=parseEDAData(`LYR plane top
+NET GND
+SNT PLN S C 0
+FID L 0 4
+FID C 0 5
+SNT TOP
+FID L 0 6
+NET VIN
+SNT PLN S C 0
+FID L 0 7`)
+	if err!=nil { t.Fatal(err) }
+	assignments:=data.PlaneFeatureAssignments("plane")
+	if len(assignments)!=2 || len(assignments[4])!=1 || assignments[4][0].NetName!="GND" || assignments[7][0].NetName!="VIN" {
+		t.Fatalf("unexpected PLN FID L assignments: %+v",assignments)
+	}
+	if _,ok:=assignments[5];ok { t.Fatal("FID C must not be treated as laminate on a negative layer") }
+	if _,ok:=assignments[6];ok { t.Fatal("non-PLN subnet FID L must not assign a plane component") }
+}
