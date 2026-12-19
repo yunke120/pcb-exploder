@@ -97,10 +97,12 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 		netlist = parseNetlist(decodeText(netlistEntry.Bytes))
 	}
 	var profile *ViewBox
+	var profileContours []OdbContour
+	profileGeometryIncomplete := false
 	if hasProfile {
-		if vb, ok := parseProfile(decodeText(profileEntry.Bytes)); ok {
-			profile = &vb
-		}
+		profileText := decodeText(profileEntry.Bytes)
+		if vb, ok := parseProfile(profileText); ok { profile = &vb }
+		profileContours, profileGeometryIncomplete = parseProfileContours(profileText)
 	}
 
 	layers := []OdbLayer{}
@@ -156,7 +158,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 	}
 
 	viaLinks, shortCircuits := buildViaConnectivity(layers, matrixCopper)
-	return &OdbDesign{Layers: layers, Profile: profile, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
+	return &OdbDesign{Layers: layers, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
 }
 
 

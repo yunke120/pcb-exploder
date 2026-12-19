@@ -33,3 +33,75 @@ func parseProfile(text string) (ViewBox, bool) {
 	}
 	return ViewBox{MinX: minX, MinY: minY, W: maxX - minX, H: maxY - minY}, true
 }
+
+
+// parseProfileContours preserves the actual step outline (one island plus optional
+// holes) for later negative-layer image reconstruction. The legacy Profile ViewBox
+// remains untouched to preserve the existing JSON/golden contract.
+func parseProfileContours(text string) ([]OdbContour, bool) {
+	unitFactor := 0.0
+	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(upper, "UNITS=") {
+			switch strings.TrimSpace(strings.TrimPrefix(upper, "UNITS=")) {
+			case "MM": unitFactor = 1
+			case "INCH": unitFactor = inchToMm
+			default: return nil, true
+			}
+			break
+		}
+	}
+	if unitFactor == 0 { return nil, true } // ODB++ profile requires an explicit UNITS record.
+	var contours []OdbContour
+	var current [][]float64
+	currentType := ""
+	seenSurface, complete := false, true
+	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(strings.SplitN(raw, ";", 2)[0])
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(strings.ToUpper(line), "UNITS=") { continue }
+		fields := strings.Fields(line)
+		if len(fields) == 0 { continue }
+		switch strings.ToUpper(fields[0]) {
+		case "S":
+			if seenSurface { complete = false }
+			seenSurface = true
+		case "OB":
+			if !seenSurface || current != nil || len(fields) < 4 { complete = false; continue }
+			x, okX := jsParseFloat(fields[1]); y, okY := jsParseFloat(fields[2])
+			typ := strings.ToUpper(fields[3])
+			if !okX || !okY || (typ != "I" && typ != "H") { complete = false; continue }
+			current = [][]float64{{x*unitFactor, y*unitFactor}}
+			currentType = typ
+		case "OS":
+			if current == nil || len(fields) < 3 { complete = false; continue }
+			x, okX := jsParseFloat(fields[1]); y, okY := jsParseFloat(fields[2])
+			if !okX || !okY { complete = false; continue }
+			current = append(current, []float64{x*unitFactor, y*unitFactor})
+		case "OC":
+			if current == nil || len(fields) < 6 { complete = false; continue }
+			vals := make([]float64, 4)
+			valid := true
+			for i := 0; i < 4; i++ { v, ok := jsParseFloat(fields[i+1]); if !ok { valid = false; break }; vals[i] = v*unitFactor }
+			if !valid { complete = false; continue }
+			start := current[len(current)-1]
+			arc, ok := flattenSurfaceArc(start[0], start[1], vals[0], vals[1], vals[2], vals[3], strings.EqualFold(fields[5], "Y"))
+			if !ok { complete = false; continue }
+			current = append(current, arc...)
+		case "OE":
+			if current == nil { complete = false; continue }
+			if len(current) < 4 { complete = false }
+			if len(current) >= 2 && math.Hypot(current[0][0]-current[len(current)-1][0], current[0][1]-current[len(current)-1][1]) > 0.001 { complete = false }
+			contours = append(contours, OdbContour{Type: currentType, Points: current})
+			current, currentType = nil, ""
+		case "SE":
+			if current != nil { complete = false }
+		}
+	}
+	if current != nil { complete = false }
+	islands, holes := 0, 0
+	for _, c := range contours { if c.Type == "I" { islands++ } else if c.Type == "H" { holes++ } else { complete = false } }
+	if !seenSurface || islands != 1 || len(contours) != islands+holes { complete = false }
+	if len(contours) == 0 { return nil, false }
+	return contours, complete
+}

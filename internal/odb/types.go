@@ -102,6 +102,8 @@ type OdbLayer struct {
 type OdbDesign struct {
 	Layers   []OdbLayer `json:"layers"`
 	Profile  *ViewBox   `json:"profile,omitempty"`
+	ProfileContours []OdbContour `json:"-"
+	ProfileGeometryIncomplete bool `json:"-"`
 	NetNames []string   `json:"netNames"`
 	ViaLinks []ViaConnection `json:"viaLinks,omitempty"`
 	ShortCircuits []ShortCircuit `json:"shortCircuits,omitempty"`
