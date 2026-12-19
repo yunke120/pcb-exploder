@@ -8,8 +8,8 @@ import (
 	"pcb-exploder/internal/odb"
 )
 
-func solderMaskRulesEnabled(rules Rules) bool {
-	if rules.MinSolderMaskExpansionMM>0 || rules.MinSolderMaskSliverMM>0 { return true }
+func solderMaskExpansionRulesEnabled(rules Rules) bool {
+	if rules.MinSolderMaskExpansionMM>0 { return true }
 	for _,classRule:=range rules.NetClasses { if classRule.MinSolderMaskExpansionMM>0 { return true } }
 	return false
 }
@@ -86,6 +86,14 @@ func solderMaskFindings(design *odb.OdbDesign,rules Rules) []Finding {
 func solderMaskSliverFindings(design *odb.OdbDesign,rules Rules) []Finding {
 	if rules.MinSolderMaskSliverMM<=0 { return nil }
 	findings:=make([]Finding,0)
+	maskKinds:=map[string]bool{}
+	for i:=range design.Layers { if design.Layers[i].Meta.Kind=="topSolderMask" || design.Layers[i].Meta.Kind=="bottomSolderMask" { maskKinds[design.Layers[i].Meta.Kind]=true } }
+	for i:=range design.Layers {
+		copper:=design.Layers[i]
+		maskKind:=""
+		if copper.Meta.Kind=="topCopper" { maskKind="topSolderMask" } else if copper.Meta.Kind=="bottomCopper" { maskKind="bottomSolderMask" }
+		if maskKind!="" && !maskKinds[maskKind] { findings=append(findings,Finding{ID:"DRC-SOLDER-MASK-SLIVER-MISSING-"+copper.Name,Severity:"warning",Rule:"PCB-SOLDER-MASK-LAYER-MISSING",Layer:copper.Name,Message:"已启用阻焊桥宽度规则，但未找到对应面的阻焊层"}) }
+	}
 	for i:=range design.Layers {
 		mask:=&design.Layers[i]
 		if mask.Meta.Kind!="topSolderMask" && mask.Meta.Kind!="bottomSolderMask" { continue }
