@@ -35,8 +35,8 @@ type NetRule struct {
 }
 
 // NetClassRule contains design inputs and enforceable geometric limits for a named net class.
-// Current/voltage/creepage metadata are retained for later analysis; they are not
-// converted into automatic ampacity or insulation-safety conclusions in this phase.
+// Current inputs are used only when an explicit supported current-sizing model is selected;
+// voltage and creepage metadata never imply automatic standards compliance.
 type NetClassRule struct {
 	MinTrackWidthMM float64 `json:"minTrackWidthMm,omitempty"`
 	MinCopperClearanceMM float64 `json:"minCopperClearanceMm,omitempty"`
@@ -281,6 +281,17 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		}
 	}
 	for className, classRule := range rules.NetClasses {
+		model:=strings.ToUpper(strings.TrimSpace(classRule.CurrentSizingModel))
+		if model!="" && model!="IPC-2221" {
+			report.Findings=append(report.Findings,Finding{ID:"DRC-CURRENT-MODEL-UNSUPPORTED-"+className,Severity:"warning",Rule:"PCB-CURRENT-SIZING-MODEL-UNSUPPORTED",Message:fmt.Sprintf("网络类别 %s 配置了不支持的载流模型 %s",className,classRule.CurrentSizingModel)})
+		}
+		if model=="IPC-2221" && (classRule.DesignCurrentA<=0 || classRule.CopperThicknessUM<=0 || classRule.MaxTempRiseC<=0) {
+			missing:=[]string{}
+			if classRule.DesignCurrentA<=0 { missing=append(missing,"designCurrentA") }
+			if classRule.CopperThicknessUM<=0 { missing=append(missing,"copperThicknessUm") }
+			if classRule.MaxTempRiseC<=0 { missing=append(missing,"maxTempRiseC") }
+			report.Findings=append(report.Findings,Finding{ID:"DRC-IPC2221-INPUT-INCOMPLETE-"+className,Severity:"warning",Rule:"PCB-CURRENT-SIZING-INPUT-INCOMPLETE",Message:fmt.Sprintf("网络类别 %s 启用 IPC-2221，但缺少：%s",className,join(missing))})
+		}
 		if classRule.WorkingVoltageV > 0 && (classRule.MinElectricalClearanceMM <= 0 || classRule.MinCreepageMM <= 0) {
 			missing := []string{}
 			if classRule.MinElectricalClearanceMM <= 0 { missing = append(missing, "minElectricalClearanceMm") }
