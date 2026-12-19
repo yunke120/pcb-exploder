@@ -777,3 +777,14 @@ func TestRunUsesEDAFIDHoleAssignmentForPlatedDrillNet(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" && f.Layer=="plane" { if f.NetB!="GND" || f.NetA!="HV_BUS" { t.Fatalf("EDA FID H net was not used: %+v",f) }; return } }
 	t.Fatalf("expected EDA-assigned PTH net to be checked against plane copper: %+v",report.Findings)
 }
+
+func TestRunUsesNetClassBoardEdgeRequirementForNegativePlane(t *testing.T) {
+	profile:=boardEdgeTestSquare(0,0,10,10,"I")
+	plane:=odb.OdbLayer{Name:"plane",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]odb.OdbCopperComponent{
+		{Index:0,NetName:"HV_BUS",NetNames:[]string{"HV_BUS"},Contours:[]odb.OdbContour{boardEdgeTestSquare(0.25,2,4,6,"I")}},
+	}}
+	rules:=Rules{Name:"test",NetClassAssignments:map[string]string{"HV_BUS":"HIGH_VOLTAGE"},NetClasses:map[string]NetClassRule{"HIGH_VOLTAGE":{MinBoardEdgeClearanceMM:0.5}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{plane},ProfileContours:profile},rules)
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-COPPER-TO-BOARD-EDGE" { if f.RequiredMM!=0.5 || math.Abs(f.ActualMM-0.25)>0.03 { t.Fatalf("unexpected class board-edge requirement: %+v",f) }; return } }
+	t.Fatalf("expected negative plane class board-edge finding: %+v",report.Findings)
+}
