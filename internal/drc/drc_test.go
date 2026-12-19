@@ -231,11 +231,22 @@ func TestNegativePolarityCopperIsExplicitlyReportedUnsupported(t *testing.T) {
 		},
 	}
 	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test"})
-	if report.Summary.Warnings != 1 {
-		t.Fatalf("expected one explicit warning for negative-polarity copper, got %+v", report.Summary)
+	if report.Summary.Warnings < 2 {
+		t.Fatalf("expected a per-feature warning and a layer-level skip warning for negative-polarity copper, got %+v", report.Summary)
 	}
-	if report.Findings[0].Rule != "DRC-GEOMETRY-UNSUPPORTED" {
-		t.Fatalf("unexpected finding for negative-polarity copper: %+v", report.Findings[0])
+	var featureWarning, layerWarning bool
+	for _, finding := range report.Findings {
+		if finding.Rule != "DRC-GEOMETRY-UNSUPPORTED" {
+			t.Fatalf("unexpected finding for negative-polarity copper: %+v", finding)
+		}
+		if strings.Contains(finding.Message, "负极性图元") {
+			layerWarning = true
+		} else {
+			featureWarning = true
+		}
+	}
+	if !featureWarning || !layerWarning {
+		t.Fatalf("expected both feature-level and layer-level warnings, got %+v", report.Findings)
 	}
 }
 
