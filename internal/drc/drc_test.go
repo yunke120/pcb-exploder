@@ -561,3 +561,31 @@ func TestRunChecksNonPlatedDrillAgainstNegativeCopperRegion(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" { if f.ActualMM!=0 { t.Fatalf("hole center inside copper should have zero clearance: %+v",f) }; return } }
 	t.Fatalf("expected NPTH clearance finding on negative copper: %+v",report.Findings)
 }
+
+func TestRunChecksPlatedDrillClearanceToOtherNet(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"pth",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(5)},
+	}}
+	nets:=[]odb.Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true},{ID:1,Name:"VIN",PrimitiveIdxs:[]int{1},Explicit:true}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row,Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1},2:{Kind:"round",W:0.2,H:0.2}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+		{Kind:"line",Symbol:2,Polarity:"P",X1:ptr(4),Y1:ptr(5.5),X2:ptr(6),Y2:ptr(5.5)},
+	},Nets:&nets}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper}},Rules{Name:"test",MinDrillToCopperClearanceMM:0.2})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" && f.NetA=="VIN" { if math.Abs(f.ActualMM-0.1)>0.03 { t.Fatalf("unexpected plated drill clearance: %+v",f) }; return } }
+	t.Fatalf("expected PTH-to-other-net clearance finding: %+v",report.Findings)
+}
+
+func TestRunDoesNotTreatSameNetPTHPadAsClearanceViolation(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"pth",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(5)},
+	}}
+	nets:=[]odb.Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row,Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+	},Nets:&nets}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper}},Rules{Name:"test",MinDrillToCopperClearanceMM:0.2})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" { t.Fatalf("same-net via pad must not be treated as clearance violation: %+v",f) } }
+}

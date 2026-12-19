@@ -164,3 +164,8 @@ ODB++ Surface 解析保留每条 `OB` 轮廓的岛/孔类型，支持多岛、�
 ### 铜到板边/开槽间距
 
 新增全局 `minCopperToBoardEdgeMm` 和网络类别 `minBoardEdgeClearanceMm`。规则会检查正极性铜图元及已重建的负极性铜区，到 step profile 外边界和内孔/开槽边界的最小距离。没有完整 profile 时会产生覆盖警告，不会将该项默认为通过。圆形焊盘、走线和圆弧仍使用多边形离散近似；负极性层目前只执行几何板边检查，网络类别专属间距要等铜区网络归属完成后才能应用。
+
+
+### 钻孔、孔环与孔到铜间距
+
+新增 `minAnnularRingMm` 与 `minDrillToCopperClearanceMm`。规则读取 ODB++ DRILL 图层、tools 文件中的 plated/nonplated 类型及 matrix 的 START_NAME/END_NAME 跨层范围。镀铜孔检查同心铜焊盘最小孔环，并对已解析网络的异网铜图元执行孔到铜间距；非镀铜孔检查跨层铜区，包括已重建的负极性铜区。未知钻孔类型、缺失工具尺寸、未归属网络、未重建负片和 BACKDRILL 均会产生覆盖警告；反钻残桩长度尚未实现。

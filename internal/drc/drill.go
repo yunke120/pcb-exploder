@@ -116,6 +116,9 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 						findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-CLEARANCE-%s-%d-%s-%d",drill.Name,holeIndex,layer.Name,p.index),Severity:"error",Rule:"PCB-MIN-DRILL-TO-COPPER-CLEARANCE",Layer:layer.Name,NetA:p.net,Message:fmt.Sprintf("钻孔到铜间距 %.4f mm 小于规则要求 %.4f mm",d,rules.MinDrillToCopperClearanceMM),X:x,Y:y,ActualMM:d,RequiredMM:rules.MinDrillToCopperClearanceMM})
 					}
 				}
+				if unassignedSeen {
+					findings=append(findings,Finding{ID:"DRC-DRILL-UNASSIGNED-"+drill.Name+"-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"存在未能归属网络的铜图元，镀铜孔异网间距检查未覆盖这些图元"})
+				}
 			}
 		}
 	}
