@@ -108,6 +108,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	if solderMaskRulesEnabled(rules) {
 		report.Findings = append(report.Findings, solderMaskFindings(design, rules)...)
+		report.Findings = append(report.Findings, solderMaskSliverFindings(design, rules)...)
 	}
 	boardEdgeEnabled := boardEdgeRulesEnabled(rules)
 	boardProfileReady := len(design.ProfileContours) > 0 && !design.ProfileGeometryIncomplete
