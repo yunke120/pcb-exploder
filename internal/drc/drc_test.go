@@ -109,3 +109,21 @@ func TestClearanceMatrixContributesToCandidateSearchRange(t *testing.T) {
 		t.Fatalf("expected matrix maximum 1.25 mm, got %.4f", got)
 	}
 }
+
+func TestRunWarnsWhenHighVoltageAndCurrentInputsAreIncomplete(t *testing.T) {
+	report := Run(&odb.OdbDesign{}, Rules{
+		Name: "company",
+		NetClasses: map[string]NetClassRule{
+			"HV_POWER": {WorkingVoltageV: 270, DesignCurrentA: 10},
+		},
+	})
+	if report.Summary.Warnings != 2 {
+		t.Fatalf("expected two configuration warnings for incomplete HV/current rules, got %+v", report.Summary)
+	}
+	var hv, current bool
+	for _, finding := range report.Findings {
+		if finding.Rule == "PCB-HV-INSULATION-RULE-INCOMPLETE" { hv = true }
+		if finding.Rule == "PCB-CURRENT-CAPACITY-RULE-INCOMPLETE" { current = true }
+	}
+	if !hv || !current { t.Fatalf("expected HV and current rule warnings, got %+v", report.Findings) }
+}

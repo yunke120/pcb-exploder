@@ -182,6 +182,29 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			report.Notes = append(report.Notes, fmt.Sprintf("网络 %s 指定了未定义的网络类别 %s", netName, className))
 		}
 	}
+	for className, classRule := range rules.NetClasses {
+		if classRule.WorkingVoltageV > 0 && (classRule.MinElectricalClearanceMM <= 0 || classRule.MinCreepageMM <= 0) {
+			missing := []string{}
+			if classRule.MinElectricalClearanceMM <= 0 { missing = append(missing, "minElectricalClearanceMm") }
+			if classRule.MinCreepageMM <= 0 { missing = append(missing, "minCreepageMm") }
+			report.Findings = append(report.Findings, Finding{
+				ID: "DRC-HV-RULE-INCOMPLETE-" + className, Severity: "warning",
+				Rule: "PCB-HV-INSULATION-RULE-INCOMPLETE",
+				Message: fmt.Sprintf("高压网络类别 %s 已设置工作电压 %.1f V，但未配置：%s；本阶段不会自动推导绝缘限值", className, classRule.WorkingVoltageV, join(missing)),
+			})
+		}
+		if classRule.DesignCurrentA > 0 && (classRule.MinTrackWidthMM <= 0 || classRule.CopperThicknessUM <= 0 || classRule.MaxTempRiseC <= 0) {
+			missing := []string{}
+			if classRule.MinTrackWidthMM <= 0 { missing = append(missing, "minTrackWidthMm") }
+			if classRule.CopperThicknessUM <= 0 { missing = append(missing, "copperThicknessUm") }
+			if classRule.MaxTempRiseC <= 0 { missing = append(missing, "maxTempRiseC") }
+			report.Findings = append(report.Findings, Finding{
+				ID: "DRC-CURRENT-RULE-INCOMPLETE-" + className, Severity: "warning",
+				Rule: "PCB-CURRENT-CAPACITY-RULE-INCOMPLETE",
+				Message: fmt.Sprintf("大电流网络类别 %s 已设置设计电流 %.2f A，但缺少：%s；本阶段不会自动判定载流能力", className, classRule.DesignCurrentA, join(missing)),
+			})
+		}
+	}
 	if !trackRuleEnabled { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm 或 netRules（单位 mm）") }
 	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
 	report.Notes = append(report.Notes, "第一阶段间距几何仅覆盖圆形/环形焊盘与直线走线；矩形/椭圆/旋转焊盘、圆弧及铺铜多边形尚未纳入完整几何判定。")
