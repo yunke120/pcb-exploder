@@ -180,7 +180,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			continue
 		}
 		if profileGeometryIncomplete {
-			layer.CopperGeometryError = fmt.Sprintf("step profile 轮廓不完整或包含不支持的结构（bytes=%d, surfaceRecords=%d）", len(profileText), strings.Count(profileText, "\nS "))
+			layer.CopperGeometryError = fmt.Sprintf("step profile 轮廓不完整或包含不支持的结构（path=%s, bytes=%d）", profileEntry.Path, len(profileText))
 			continue
 		}
 		region, err := ReconstructCopperRegion(*layer, profileContours)
