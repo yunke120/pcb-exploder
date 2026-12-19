@@ -24,16 +24,24 @@ POLARITY=NEGATIVE
 	features := `$1 square157.48
 P 0.1968503937 0.1968503937 1 P 0 0
 `
+	edadata := `UNITS=MM
+LYR drill plane
+NET GND
+SNT PLN S C 0
+FID L 1 0
+`
 	design, err := Parse([]FileEntry{
 		{Path:"job/matrix/matrix",Bytes:[]byte(matrix)},
 		{Path:"job/steps/pcb/profile",Bytes:[]byte(profile)},
 		{Path:"job/steps/pcb/layers/plane/features",Bytes:[]byte(features)},
+		{Path:"job/steps/pcb/eda/data",Bytes:[]byte(edadata)},
 	})
 	if err != nil { t.Fatal(err) }
 	if len(design.Layers)!=1 { t.Fatalf("expected one layer, got %d",len(design.Layers)) }
 	layer:=design.Layers[0]
 	if !layer.CopperGeometryReconstructed { t.Fatalf("negative copper geometry was not reconstructed: %s",layer.CopperGeometryError) }
 	if layer.Nets != nil { t.Fatal("negative-layer laminate features must not be treated as copper nets") }
+	if design.EDAData==nil || len(design.EDAData.Nets)!=1 || design.EDAData.Nets[0].Subnets[0].Features[0].Type!="L" { t.Fatalf("EDA data references were not retained: %+v",design.EDAData) }
 	if len(layer.CopperContours)<2 { t.Fatalf("expected board outline plus a clearance hole, got %+v",layer.CopperContours) }
 	if !regionContains(t,layer.CopperContours,1,1) { t.Fatal("board background should be copper") }
 	if regionContains(t,layer.CopperContours,5,5) { t.Fatal("positive laminate pad feature should become a copper clearance") }

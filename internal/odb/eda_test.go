@@ -1,0 +1,41 @@
+package odb
+
+import "testing"
+
+func TestParseEDADataMapsSubnetsAndFeatureReferences(t *testing.T) {
+	input:=`HDR Example
+UNITS=MM
+LYR top
+ plane bottom
+@0 .electrical_class
+&0 POWER
+NET GND ;0=0;ID=net-10
+SNT PLN S C 0
+FID C 1 12
+FID L 1 13
+SNT TRC
+FID C 0 5
+NET VIN
+SNT VIA
+FID H 2 8`
+	data,err:=parseEDAData(input)
+	if err!=nil { t.Fatal(err) }
+	if data.Units!="MM" { t.Fatalf("units not parsed: %+v",data) }
+	if len(data.LayerNames)!=3 || data.LayerNames[1]!="plane" || data.LayerNames[2]!="bottom" { t.Fatalf("LYR continuation failed: %+v",data.LayerNames) }
+	if data.NetAttributeNames[0]!=".electrical_class" || data.NetAttributeText[0]!="POWER" { t.Fatalf("attribute lookup tables not parsed: %+v",data) }
+	if len(data.Nets)!=2 || data.Nets[0].Name!="GND" || data.Nets[0].ID!="net-10" { t.Fatalf("NET records not parsed: %+v",data.Nets) }
+	pln:=data.Nets[0].Subnets[0]
+	if pln.Type!="PLN" || len(pln.Parameters)!=3 || pln.Parameters[0]!="S" { t.Fatalf("plane subnet parameters incorrect: %+v",pln) }
+	if len(pln.Features)!=2 || pln.Features[0].LayerName!="plane" || pln.Features[1].Type!="L" || pln.Features[1].FeatureIndex!=13 { t.Fatalf("FID mapping incorrect: %+v",pln.Features) }
+	if data.Nets[1].Subnets[0].Features[0].Type!="H" { t.Fatal("hole FID type was not preserved") }
+}
+
+func TestParseEDADataWarnsOnInvalidFeatureLayerIndex(t *testing.T) {
+	data,err:=parseEDAData(`LYR top
+NET GND
+SNT PLN S C 0
+FID C 4 12`)
+	if err!=nil { t.Fatal(err) }
+	if len(data.Warnings)==0 { t.Fatal("out-of-range FID layer index should be reported") }
+	if data.Nets[0].Subnets[0].Features[0].LayerName!="" { t.Fatal("invalid layer index must not be assigned a name") }
+}
