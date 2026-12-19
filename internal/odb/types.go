@@ -95,7 +95,11 @@ type OdbLayer struct {
 	Features []OdbFeature         `json:"features"`
 	VB       ViewBox              `json:"vb"`
 	Color    *string              `json:"color,omitempty"`
-	Nets     *[]Net               `json:"nets,omitempty"` // 仅铜层设置（含空数组），非铜层省略
+	Nets     *[]Net               `json:"nets,omitempty"` // 仅正极性铜层设置（含空数组）
+	CopperContours []OdbContour `json:"copperContours,omitempty"`
+	CopperGeometryReconstructed bool `json:"copperGeometryReconstructed,omitempty"`
+	CopperGeometryApproximate bool `json:"copperGeometryApproximate,omitempty"`
+	CopperGeometryError string `json:"copperGeometryError,omitempty"`
 }
 
 // OdbDesign 顶层解析结果，对应 odb.ts OdbDesign。

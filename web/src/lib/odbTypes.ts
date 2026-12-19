@@ -65,6 +65,10 @@ export interface OdbLayer {
   color?: string
   /** 铜层重建出的网络（含真实网名）；非铜层省略 */
   nets?: Net[]
+  copperContours?: OdbContour[]
+  copperGeometryReconstructed?: boolean
+  copperGeometryApproximate?: boolean
+  copperGeometryError?: string
 }
 
 export interface OdbDesign {

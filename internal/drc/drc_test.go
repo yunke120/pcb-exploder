@@ -450,3 +450,12 @@ func TestPolygonPolygonDistanceDetectsNestedCopperButNotHole(t *testing.T) {
 		t.Fatalf("copper wholly inside a hole must not overlap, got %g", dist)
 	}
 }
+
+func TestNegativeLayerReconstructionStillWarnsUntilNetAttributionExists(t *testing.T) {
+	layer := odb.OdbLayer{Name:"NEG_CU",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperGeometryApproximate:true,CopperContours:[]odb.OdbContour{
+		{Type:"I",Points:[][]float64{{0,0},{1,0},{1,1},{0,1},{0,0}}},
+	}}
+	report := Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},Rules{Name:"test",MinClearanceMM:0.2})
+	if report.Summary.Errors != 0 || report.Summary.Warnings != 1 { t.Fatalf("expected only a coverage warning, got %+v",report) }
+	if report.Findings[0].Rule != "DRC-GEOMETRY-UNSUPPORTED-NET-ATTRIBUTION" { t.Fatalf("unexpected finding: %+v",report.Findings[0]) }
+}

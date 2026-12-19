@@ -167,6 +167,20 @@ function drawFeature(
   ctx.restore()
 }
 
+function drawCopperContours(ctx: CanvasRenderingContext2D, contours: { points: number[][] }[], color: string) {
+  ctx.beginPath()
+  for (const contour of contours) {
+    if (contour.points.length < 3) continue
+    ctx.moveTo(contour.points[0][0], contour.points[0][1])
+    for (let i = 1; i < contour.points.length; i++) {
+      ctx.lineTo(contour.points[i][0], contour.points[i][1])
+    }
+    ctx.closePath()
+  }
+  ctx.fillStyle = color
+  ctx.fill('evenodd')
+}
+
 /**
  * 将 ODB++ 图层渲染为 three.js 纹理。
  * 画布尺寸与坐标变换逻辑与原版一致，保证同一全局板框内精准对齐。
@@ -206,8 +220,16 @@ export function renderOdbToTexture(
   ctx.scale(dw / layer.vb.w, -dh / layer.vb.h)
   ctx.translate(-layer.vb.minX, -layer.vb.minY)
 
-  const feats = indices ? layer.features.filter((_, i) => indices.has(i)) : layer.features
-  for (const f of feats) drawFeature(ctx, f, layer.symbols, color)
+  if (layer.polarity === 'NEGATIVE') {
+    // Negative-layer source features describe laminate, not copper. Render only
+    // the reconstructed board-profile-minus-laminate copper region.
+    if (layer.copperGeometryReconstructed && layer.copperContours?.length) {
+      drawCopperContours(ctx, layer.copperContours, color)
+    }
+  } else {
+    const feats = indices ? layer.features.filter((_, i) => indices.has(i)) : layer.features
+    for (const f of feats) drawFeature(ctx, f, layer.symbols, color)
+  }
   ctx.restore()
 
   const tex = new THREE.CanvasTexture(canvas)

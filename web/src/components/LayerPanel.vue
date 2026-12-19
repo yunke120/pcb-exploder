@@ -126,6 +126,11 @@ const otherPanel = usePersistentOpen('others', false)
           <input type="checkbox" :checked="visible.has(i.id)" @change="emit('toggle', i.id)" />
           <span class="swatch" :style="{ background: i.meta.color }" aria-hidden="true" />
           <span class="name" :title="i.meta.name">{{ i.meta.name }}</span>
+          <span
+            v-if="i.odb?.polarity === 'NEGATIVE'"
+            class="tag"
+            :title="i.odb.copperGeometryError || (i.odb.copperGeometryReconstructed ? '铜区已重建，网络归属仍待实现' : '负极性铜区尚未重建')"
+          >{{ i.odb.copperGeometryReconstructed ? '负极性铜区' : '未重建' }}</span>
         </label>
         <div v-if="shownLayers.length === 0" class="empty">没有匹配的图层</div>
       </div>

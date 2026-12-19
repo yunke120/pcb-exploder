@@ -105,10 +105,21 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		// (including its background) is reconstructed, running ordinary copper DRC
 		// on a negative layer would produce untrustworthy geometry results.
 		if strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") {
+			message := "该负极性铜层尚未重建："
+			rule := "DRC-GEOMETRY-UNSUPPORTED"
+			if layer.CopperGeometryReconstructed {
+				rule = "DRC-GEOMETRY-UNSUPPORTED-NET-ATTRIBUTION"
+				message = "负极性铜区已按 step profile 与图元 P/N 极性完成布尔重建"
+				if layer.CopperGeometryApproximate { message += "（包含圆弧/焊盘/线段的多边形离散近似）" }
+				message += "；但尚未完成重建铜区的网络归属映射，因此本层暂不执行网名冲突、线宽和异网间距判定"
+			} else if layer.CopperGeometryError != "" {
+				message += layer.CopperGeometryError
+			} else {
+				message += "缺少完整板框或尚有不支持的图元"
+			}
 			report.Findings = append(report.Findings, Finding{
 				ID: "DRC-GEOMETRY-UNSUPPORTED-LAYER-" + layer.Name,
-				Severity: "warning", Rule: "DRC-GEOMETRY-UNSUPPORTED", Layer: layer.Name,
-				Message: "该铜层在 ODB++ matrix 中标记为 NEGATIVE；当前尚未重建负极性层图像及背景铜区域，因此本层不执行网名冲突、线宽和间距判定",
+				Severity: "warning", Rule: rule, Layer: layer.Name, Message: message,
 			})
 			continue
 		}

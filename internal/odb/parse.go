@@ -150,13 +150,31 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			layer.Color = &c
 		}
 		// 铜层重建网络（种子点直接绑定网名）
-		if meta.Kind == "topCopper" || meta.Kind == "bottomCopper" || meta.Kind == "innerCopper" {
+		if (meta.Kind == "topCopper" || meta.Kind == "bottomCopper" || meta.Kind == "innerCopper") && !strings.EqualFold(strings.TrimSpace(ml.Polarity), "NEGATIVE") {
 			nets := ComputeOdbNets(&layer, &netlist)
 			layer.Nets = &nets
 		}
 		layers = append(layers, layer)
 	}
 
+	// Negative copper layers encode laminate features; reconstruct their copper
+	// image only when the board profile is complete. Net attribution remains separate.
+	for i := range layers {
+		layer := &layers[i]
+		if !isMatrixCopper(layer.Type) || !strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") { continue }
+		if !hasProfile || len(profileContours) == 0 || profileGeometryIncomplete {
+			layer.CopperGeometryError = "缺少完整的 step profile 轮廓，无法确定负极性层背景铜边界"
+			continue
+		}
+		region, err := ReconstructCopperRegion(*layer, profileContours)
+		if err != nil {
+			layer.CopperGeometryError = err.Error()
+			continue
+		}
+		layer.CopperContours = region.Contours
+		layer.CopperGeometryReconstructed = true
+		layer.CopperGeometryApproximate = region.Approximate
+	}
 	viaLinks, shortCircuits := buildViaConnectivity(layers, matrixCopper)
 	return &OdbDesign{Layers: layers, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
 }
