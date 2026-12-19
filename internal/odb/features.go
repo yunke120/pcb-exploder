@@ -173,6 +173,7 @@ func parseFeatures(text string) parsedFeatures {
 			}
 			var contours [][][]float64
 			var cur [][]float64
+			geometryIncomplete := false
 			i++
 			for i < n {
 				l2 := strings.TrimSpace(strings.SplitN(lines[i], ";", 2)[0])
@@ -185,9 +186,21 @@ func parseFeatures(text string) parsedFeatures {
 					pp := strings.Fields(l2)
 					x := pf(argOrEmpty(pp, 1)) * inchToMm
 					y := pf(argOrEmpty(pp, 2)) * inchToMm
+					polyType := strings.ToUpper(argOrEmpty(pp, 3))
+					if len(contours) == 0 && polyType != "I" || len(contours) > 0 && polyType != "H" {
+						// Current surface geometry supports one island with zero or more holes.
+						// Additional islands/nested islands need a polygon-set representation.
+						geometryIncomplete = true
+					}
 					c := [][]float64{{x, y}}
 					contours = append(contours, c)
 					cur = c
+					i++
+					continue
+				}
+				if strings.HasPrefix(l2, "OC") {
+					// ODB++ surface arcs are not yet converted into exact/flattened contour geometry.
+					geometryIncomplete = true
 					i++
 					continue
 				}
@@ -216,7 +229,7 @@ func parseFeatures(text string) parsedFeatures {
 				i++
 			}
 			if len(contours) > 0 && len(contours[0]) >= 3 {
-				f := OdbFeature{Kind: "surface", Symbol: 0, Polarity: pol, Poly: contours[0]}
+				f := OdbFeature{Kind: "surface", Symbol: 0, Polarity: pol, Poly: contours[0], GeometryIncomplete: geometryIncomplete}
 				if len(contours) > 1 {
 					f.Holes = contours[1:]
 				}

@@ -52,6 +52,7 @@ type OdbFeature struct {
 	DrillType string `json:"drillType,omitempty"`
 	Poly     [][]float64   `json:"poly,omitempty"`   // 外轮廓点 [x,y]
 	Holes    [][][]float64 `json:"holes,omitempty"`  // 内孔轮廓
+	GeometryIncomplete bool `json:"geometryIncomplete,omitempty"` // surface has unsupported OC arcs or island topology
 }
 
 // LayerMeta 图层显示元数据，对应 layers.ts LayerMeta。

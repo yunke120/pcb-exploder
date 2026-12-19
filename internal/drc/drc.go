@@ -291,6 +291,7 @@ func maximumClearanceRequirement(rules Rules) float64 {
  // contours. The first ring is copper's outer boundary; following rings are voids.
  // ODB++ surfaces are already stored in board coordinates by the parser.
  func surfaceCopperContours(f odb.OdbFeature) [][][2]float64 {
+	if f.GeometryIncomplete { return nil }
 	convert := func(points [][]float64) [][2]float64 {
 		if len(points) < 3 { return nil }
 		out := make([][2]float64, 0, len(points))
@@ -441,7 +442,9 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 		case "arc":
 			if _, ok := layer.Symbols[f.Symbol]; !ok { reason = "圆弧走线引用了缺失的符号定义" } else if len(odb.FeatureArcPolyline(&f, layer.Symbols)) < 2 { reason = "圆弧参数无效，无法生成走线轮廓" }
 		case "surface":
-			if len(surfaceCopperContours(f)) == 0 { reason = "铺铜面外轮廓无效或缺少有效坐标" }
+			if f.GeometryIncomplete {
+				reason = "铺铜面包含尚未支持的 OC 圆弧或多岛/嵌套岛拓扑"
+			} else if len(surfaceCopperContours(f)) == 0 { reason = "铺铜面外轮廓无效或缺少有效坐标" }
 		default:
 			reason = "未知铜图元类型 " + f.Kind
 		}
