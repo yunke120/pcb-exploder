@@ -647,3 +647,21 @@ func TestRunWarnsForUnsupportedSilkscreenTextFeatures(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-SILK-GEOMETRY-COVERAGE" { return } }
 	t.Fatalf("expected unsupported silk feature coverage warning: %+v",report.Findings)
 }
+
+func TestRunEnforcesConfiguredNetClassElectricalClearance(t *testing.T) {
+	nets:=[]odb.Net{
+		{ID:0,Name:"HV_BUS",PrimitiveIdxs:[]int{0},Explicit:true},
+		{ID:1,Name:"GND",PrimitiveIdxs:[]int{1},Explicit:true},
+	}
+	layer:=odb.OdbLayer{Name:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5.8),Y:ptr(5)},
+	},Nets:&nets}
+	rules:=Rules{Name:"test",MinClearanceMM:0.2,NetClassAssignments:map[string]string{"HV_BUS":"HIGH_VOLTAGE","GND":"GROUND"},NetClasses:map[string]NetClassRule{
+		"HIGH_VOLTAGE":{MinCopperClearanceMM:0.2,MinElectricalClearanceMM:1.2},
+		"GROUND":{MinCopperClearanceMM:0.2},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},rules)
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-ELECTRICAL-CLEARANCE" { if f.RequiredMM!=1.2 { t.Fatalf("electrical clearance requirement not applied: %+v",f) }; return } }
+	t.Fatalf("expected configured electrical clearance finding: %+v",report.Findings)
+}
