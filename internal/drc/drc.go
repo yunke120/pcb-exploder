@@ -264,7 +264,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	for _, classRule := range rules.NetClasses {
 		trackRuleEnabled = trackRuleEnabled || classRule.MinTrackWidthMM > 0
-		clearanceRuleEnabled = clearanceRuleEnabled || classRule.MinCopperClearanceMM > 0
+		clearanceRuleEnabled = clearanceRuleEnabled || classRule.MinCopperClearanceMM > 0 || classRule.MinElectricalClearanceMM > 0 || classRule.MinCreepageMM > 0
 	}
 	for netName, className := range rules.NetClassAssignments {
 		if _, ok := rules.NetClasses[className]; !ok {
