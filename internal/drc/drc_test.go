@@ -732,3 +732,26 @@ func TestRunUsesIPC2221CurrentSizingModelForTrackWidth(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-IPC2221-MIN-TRACK-WIDTH" { if f.RequiredMM<7.0 { t.Fatalf("derived width too small: %+v",f) }; return } }
 	t.Fatalf("expected IPC-2221 current width finding: %+v",report.Findings)
 }
+
+func TestRunChecksClearanceBetweenPLNAssignedNegativeCopperComponents(t *testing.T) {
+	layer:=odb.OdbLayer{Name:"plane",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,NetAssignmentSource:"eda-pln-fid-l",CopperComponents:[]odb.OdbCopperComponent{
+		{Index:0,NetName:"GND",NetNames:[]string{"GND"},Contours:[]odb.OdbContour{boardEdgeTestSquare(0,0,4,4,"I")}},
+		{Index:1,NetName:"HV_BUS",NetNames:[]string{"HV_BUS"},Contours:[]odb.OdbContour{boardEdgeTestSquare(4.5,0,8.5,4,"I")}},
+	}}
+	rules:=Rules{Name:"test",MinClearanceMM:0.2,NetClassAssignments:map[string]string{"GND":"GROUND","HV_BUS":"HIGH_VOLTAGE"},NetClasses:map[string]NetClassRule{
+		"GROUND":{MinCopperClearanceMM:0.2},
+		"HIGH_VOLTAGE":{MinElectricalClearanceMM:1.0},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},rules)
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-ELECTRICAL-CLEARANCE" && f.Layer=="plane" { if math.Abs(f.ActualMM-0.5)>0.03 || f.RequiredMM!=1.0 { t.Fatalf("unexpected negative-plane clearance: %+v",f) }; return } }
+	t.Fatalf("expected negative-plane net clearance finding: %+v",report.Findings)
+}
+
+func TestRunReportsNegativeCopperComponentNetConflict(t *testing.T) {
+	layer:=odb.OdbLayer{Name:"plane",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]odb.OdbCopperComponent{
+		{Index:0,NetNames:[]string{"GND","HV_BUS"},NetConflict:true,Contours:[]odb.OdbContour{boardEdgeTestSquare(0,0,4,4,"I")}},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},Rules{Name:"test",CheckNetConflicts:true})
+	for _,f:=range report.Findings { if f.Rule=="ODB-COPPER-NET-CONFLICT" && f.Layer=="plane" { return } }
+	t.Fatalf("expected negative copper component net conflict: %+v",report.Findings)
+}
