@@ -22,7 +22,7 @@ NAME=plane
 POLARITY=NEGATIVE
 }`
 	features := `$1 square157.48
-P 0.1968503937 0.1968503937 1 P
+P 0.1968503937 0.1968503937 1 P 0 0
 `
 	design, err := Parse([]FileEntry{
 		{Path:"job/matrix/matrix",Bytes:[]byte(matrix)},

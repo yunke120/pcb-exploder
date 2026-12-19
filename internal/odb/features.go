@@ -102,7 +102,9 @@ func parseFeatures(text string) parsedFeatures {
 				pol = "N"
 			}
 			symIdx := piIdx(parts[3])
-			rotation, mirror := parsePadOrientation(parts[6:])
+			var orientationParts []string
+			if len(parts) > 6 { orientationParts = parts[6:] }
+			rotation, mirror := parsePadOrientation(orientationParts)
 			f := OdbFeature{Kind: "pad", Symbol: symIdx, Polarity: pol, X: f64(x), Y: f64(y), Rotation: rotation, Mirror: mirror, Attributes: attrs}
 			if len(parts) > 5 { f.DCode = piIdx(parts[5]) }
 			if v, ok := attrs[".drill"]; ok { f.DrillType = drillOptionName(v) }
