@@ -7,7 +7,7 @@ import (
 )
 
 // parseProfile 对应 odb.ts 的 parseProfile（odb.ts:429）。
-// 解析 OS/OB 轮廓点 → 只取包围盒（非真实轮廓形状）。
+// 优先用完整 OB/OS/OC 轮廓计算包含圆弧极值的包围盒；缺少单位时回退旧版 OS/OB 近似。
 func parseProfile(text string) (ViewBox, bool) {
 	if contours, complete := parseProfileContours(text); complete && len(contours) > 0 {
 		var pts [][]float64
