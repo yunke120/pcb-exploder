@@ -1,0 +1,81 @@
+package odb
+
+import (
+	"math"
+	"testing"
+)
+
+func regionFloat(v float64) *float64 { return &v }
+
+func regionContains(t *testing.T, contours []OdbContour, x, y float64) bool {
+	t.Helper()
+	geom, err := contoursToGeom(contours)
+	if err != nil { t.Fatalf("invalid region contours: %v", err) }
+	for _, polygon := range geom {
+		if len(polygon)==0 || !pointInPoly(polygon[0],x,y) { continue }
+		inHole:=false
+		for _, hole := range polygon[1:] { if pointInPoly(hole,x,y) { inHole=true; break } }
+		if !inHole { return true }
+	}
+	return false
+}
+
+func squareContour(x1,y1,x2,y2 float64, typ string) OdbContour {
+	return OdbContour{Type:typ,Points:[][]float64{{x1,y1},{x2,y1},{x2,y2},{x1,y2},{x1,y1}}}
+}
+
+func TestReconstructNegativeLayerSubtractsLaminateFromBoard(t *testing.T) {
+	layer:=OdbLayer{Polarity:"NEGATIVE",Symbols:map[int]OdbSymbol{
+		1:{Kind:"square",W:6,H:6},2:{Kind:"square",W:2,H:2},
+	},Features:[]OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:regionFloat(5),Y:regionFloat(5)},
+		{Kind:"pad",Symbol:2,Polarity:"N",X:regionFloat(5),Y:regionFloat(5)},
+	}}
+	region,err:=ReconstructCopperRegion(layer,[]OdbContour{squareContour(0,0,10,10,"I")})
+	if err!=nil { t.Fatal(err) }
+	if !region.Approximate { t.Fatal("polygonized pad geometry must be marked approximate") }
+	if !regionContains(t,region.Contours,1,1) { t.Fatal("background board area should remain copper") }
+	if regionContains(t,region.Contours,3,3) { t.Fatal("positive laminate feature should remove copper") }
+	if !regionContains(t,region.Contours,5,5) { t.Fatal("negative feature should erase laminate and restore copper") }
+}
+
+func TestReconstructNegativeLayerPreservesBoardCutout(t *testing.T) {
+	profile:=[]OdbContour{squareContour(0,0,10,10,"I"),squareContour(4,4,6,6,"H")}
+	region,err:=ReconstructCopperRegion(OdbLayer{Polarity:"NEGATIVE"},profile)
+	if err!=nil { t.Fatal(err) }
+	if !regionContains(t,region.Contours,2,2) { t.Fatal("board copper outside profile cutout was lost") }
+	if regionContains(t,region.Contours,5,5) { t.Fatal("profile cutout must remain non-copper") }
+}
+
+func TestReconstructPositiveLayerAppliesFeatureClearanceInOrder(t *testing.T) {
+	layer:=OdbLayer{Polarity:"POSITIVE",Symbols:map[int]OdbSymbol{
+		1:{Kind:"square",W:6,H:6},2:{Kind:"square",W:2,H:2},
+	},Features:[]OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:regionFloat(5),Y:regionFloat(5)},
+		{Kind:"pad",Symbol:2,Polarity:"N",X:regionFloat(5),Y:regionFloat(5)},
+	}}
+	region,err:=ReconstructCopperRegion(layer,nil)
+	if err!=nil { t.Fatal(err) }
+	if !regionContains(t,region.Contours,3,3) || regionContains(t,region.Contours,5,5) { t.Fatalf("positive feature polarity composition is wrong: %+v",region.Contours) }
+}
+
+func TestReconstructNegativeLayerRequiresProfile(t *testing.T) {
+	_,err:=ReconstructCopperRegion(OdbLayer{Polarity:"NEGATIVE"},nil)
+	if err==nil { t.Fatal("negative layer without board profile must fail closed") }
+}
+
+func TestReconstructNegativeLayerBuffersLineGeometry(t *testing.T) {
+	layer:=OdbLayer{Polarity:"NEGATIVE",Symbols:map[int]OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]OdbFeature{
+		{Kind:"line",Symbol:1,Polarity:"P",X1:regionFloat(2),Y1:regionFloat(5),X2:regionFloat(8),Y2:regionFloat(5)},
+	}}
+	region,err:=ReconstructCopperRegion(layer,[]OdbContour{squareContour(0,0,10,10,"I")})
+	if err!=nil { t.Fatal(err) }
+	if regionContains(t,region.Contours,5,5) { t.Fatal("laminate trace must subtract copper along its center") }
+	if !regionContains(t,region.Contours,5,6) { t.Fatal("copper outside the trace width must remain") }
+}
+
+func TestContoursToGeomRejectsInvalidCoordinatesAndNesting(t *testing.T) {
+	bad:=OdbContour{Type:"I",Points:[][]float64{{0,0},{math.NaN(),1},{1,1},{0,0}}}
+	if _,err:=contoursToGeom([]OdbContour{bad});err==nil { t.Fatal("NaN coordinates must be rejected") }
+	if _,err:=contoursToGeom([]OdbContour{squareContour(1,1,2,2,"H")});err==nil { t.Fatal("orphan hole must be rejected") }
+}

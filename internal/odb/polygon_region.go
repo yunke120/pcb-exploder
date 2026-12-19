@@ -3,6 +3,7 @@ package odb
 import (
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/engelsjk/polygol"
 )
@@ -58,27 +59,14 @@ func ReconstructCopperRegion(layer OdbLayer, boardProfile []OdbContour) (CopperR
 	}
 	contours, err := geomToContours(image)
 	if err != nil { return CopperRegion{}, err }
-	return CopperRegion{Contours: contours, Approximate: true || approximate}, nil
+	return CopperRegion{Contours: contours, Approximate: true}, nil
 }
 
 func isNegativeLayer(layer OdbLayer) bool {
 	return equalFoldTrim(layer.Polarity, "NEGATIVE")
 }
 
-func equalFoldTrim(a, b string) bool {
-	return len(a) == len(b) && stringsEqualFoldASCII(strings.TrimSpace(a), b)
-}
-
-func stringsEqualFoldASCII(a, b string) bool {
-	if len(a) != len(b) { return false }
-	for i := range a {
-		x, y := a[i], b[i]
-		if x >= 'a' && x <= 'z' { x -= 'a'-'A' }
-		if y >= 'a' && y <= 'z' { y -= 'a'-'A' }
-		if x != y { return false }
-	}
-	return true
-}
+func equalFoldTrim(a, b string) bool { return strings.EqualFold(strings.TrimSpace(a), b) }
 
 func cloneContours(in []OdbContour) []OdbContour {
 	out := make([]OdbContour, len(in))
@@ -157,15 +145,15 @@ func contoursToGeom(contours []OdbContour) (polygol.Geom, error) {
 	nodes := make([]contourNode, len(contours))
 	for i, c := range contours {
 		if c.Type != "I" && c.Type != "H" { return nil, fmt.Errorf("contour %d has invalid type %q", i, c.Type) }
+		for _, p := range c.Points {
+			if len(p) < 2 || math.IsNaN(p[0]) || math.IsNaN(p[1]) || math.IsInf(p[0], 0) || math.IsInf(p[1], 0) { return nil, fmt.Errorf("contour %d contains invalid coordinates", i) }
+		}
 		ring := closeRing(c.Points)
 		if len(ring) < 4 { return nil, fmt.Errorf("contour %d has fewer than three edges", i) }
 		area := signedRingArea(ring)
 		if math.Abs(area) <= 1e-12 { return nil, fmt.Errorf("contour %d has zero area", i) }
 		probe, ok := ringInteriorProbe(ring)
 		if !ok { return nil, fmt.Errorf("cannot find an interior point for contour %d", i) }
-		for _, p := range ring {
-			if len(p) < 2 || math.IsNaN(p[0]) || math.IsNaN(p[1]) || math.IsInf(p[0], 0) || math.IsInf(p[1], 0) { return nil, fmt.Errorf("contour %d contains invalid coordinates", i) }
-		}
 		nodes[i] = contourNode{ring: ring, typ: c.Type, area: math.Abs(area), probe: probe, parent: -1}
 	}
 	for i := range nodes {
@@ -183,9 +171,8 @@ func contoursToGeom(contours []OdbContour) (polygol.Geom, error) {
 	for i, node := range nodes {
 		if node.typ != "I" { continue }
 		polygon := [][][]float64{node.ring}
-		for j, child := range nodes {
+		for _, child := range nodes {
 			if child.typ == "H" && child.parent == i { polygon = append(polygon, child.ring) }
-			_ = j
 		}
 		geom = append(geom, polygon)
 	}
