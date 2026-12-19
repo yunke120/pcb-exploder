@@ -139,30 +139,19 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		// board-edge checks, but net ownership of its background copper is not yet
 		// reliable enough for net-based clearance or short-circuit conclusions.
 		if strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") {
-			if boardEdgeEnabled && boardProfileReady && layer.CopperGeometryReconstructed {
-				report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer, design.ProfileContours, rules)...)
-			}
-			message := "该负极性铜层尚未重建："
-			rule := "DRC-GEOMETRY-UNSUPPORTED"
 			if layer.CopperGeometryReconstructed {
-				rule = "DRC-GEOMETRY-UNSUPPORTED-NET-ATTRIBUTION"
-				message = "负极性铜区已按 step profile 与图元 P/N 极性完成布尔重建"
+				if boardEdgeEnabled && boardProfileReady { report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer, design.ProfileContours, rules)...) }
+				report.Findings = append(report.Findings, negativeLayerNetFindings(&layer,rules)...)
+				assigned,total:=negativeLayerNetCoverage(&layer)
+				message:=fmt.Sprintf("负极性铜区已按 step profile 与图元 P/N 极性完成布尔重建；PLN FID L 几何归属已覆盖 %d/%d 个铜连通区域",assigned,total)
 				if layer.CopperGeometryApproximate { message += "（包含圆弧/焊盘/线段的多边形离散近似）" }
-				if design.EDAData != nil {
-					message += "；已解析 EDA NET/SNT/FID 关联"
-				} else {
-					message += "；未找到 EDA data 网络关联文件"
-				}
-				message += "，但尚未将 PLN 子网与负极性背景铜连通区域建立可靠映射，因此本层暂不执行网名冲突、线宽和异网间距判定"
-			} else if layer.CopperGeometryError != "" {
-				message += layer.CopperGeometryError
+				message += "；仅已唯一归属的区域参与网名冲突和异网间距检查，未归属区域不作通过判定；负片铺铜线宽及跨层网络判定仍未覆盖"
+				report.Findings=append(report.Findings,Finding{ID:"DRC-NEGATIVE-NET-COVERAGE-"+layer.Name,Severity:"warning",Rule:"DRC-GEOMETRY-PARTIAL-NET-ATTRIBUTION",Layer:layer.Name,Message:message})
 			} else {
-				message += "缺少完整板框或尚有不支持的图元"
+				message := "该负极性铜层尚未重建："
+				if layer.CopperGeometryError != "" { message += layer.CopperGeometryError } else { message += "缺少完整板框或尚有不支持的图元" }
+				report.Findings = append(report.Findings, Finding{ID:"DRC-GEOMETRY-UNSUPPORTED-LAYER-"+layer.Name,Severity:"warning",Rule:"DRC-GEOMETRY-UNSUPPORTED",Layer:layer.Name,Message:message})
 			}
-			report.Findings = append(report.Findings, Finding{
-				ID: "DRC-GEOMETRY-UNSUPPORTED-LAYER-" + layer.Name,
-				Severity: "warning", Rule: rule, Layer: layer.Name, Message: message,
-			})
 			continue
 		}
 		negativeFeature := false
