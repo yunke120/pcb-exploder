@@ -32,22 +32,19 @@ func profileRings(contours []odb.OdbContour) [][][2]float64 {
 }
 
 func positiveLayerBoardEdgeFindings(layer *odb.OdbLayer, prims []primitive, profile []odb.OdbContour, rules Rules) []Finding {
-	profileGeometry := profileRings(profile)
-	findings := make([]Finding, 0)
-	for _, p := range prims {
-		required := boardEdgeRequirement(p.net, rules)
-		if required <= 0 { continue }
-		insidePoints := primitiveCopperInteriorPoints(p, layer)
-		outside := false
-		for _, point := range insidePoints {
-			if !polygonContains(profileGeometry, point[0], point[1]) { outside = true; break }
-		}
-		if outside {
-			findings = append(findings, Finding{ID:fmt.Sprintf("DRC-COPPER-OUTSIDE-BOARD-%s-%d",layer.Name,p.index),Severity:"error",Rule:"PCB-COPPER-OUTSIDE-BOARD",Layer:layer.Name,NetA:p.net,NetClassA:netClassName(p.net,rules),Message:"铜图元位于板框外或落入板框开槽区域"})
+	profileGeometry:=profileRings(profile)
+	findings:=make([]Finding,0)
+	for _,p:=range prims {
+		insidePoints:=primitiveCopperInteriorPoints(p,layer)
+		outside:=false
+		for _,point:=range insidePoints { if !polygonContains(profileGeometry,point[0],point[1]) { outside=true; break } }
+		d,x,y:=primitiveProfileBoundaryDistance(p,profileGeometry)
+		if outside || d < -1e-9 {
+			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-COPPER-OUTSIDE-BOARD-%s-%d",layer.Name,p.index),Severity:"error",Rule:"PCB-COPPER-OUTSIDE-BOARD",Layer:layer.Name,NetA:p.net,NetClassA:netClassName(p.net,rules),Message:"铜图元位于板框外、落入板框开槽区域或铜边界越出板框",X:x,Y:y,ActualMM:d})
 			continue
 		}
-		d,x,y := primitiveProfileBoundaryDistance(p,profileGeometry)
-		if d+1e-9 < required {
+		required:=boardEdgeRequirement(p.net,rules)
+		if required>0 && d+1e-9<required {
 			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-BOARD-EDGE-%s-%d",layer.Name,p.index),Severity:"error",Rule:"PCB-MIN-COPPER-TO-BOARD-EDGE",Layer:layer.Name,NetA:p.net,NetClassA:netClassName(p.net,rules),Message:fmt.Sprintf("铜到板边/开槽间距 %.4f mm 小于规则要求 %.4f mm",d,required),X:x,Y:y,ActualMM:d,RequiredMM:required})
 		}
 	}
@@ -55,23 +52,32 @@ func positiveLayerBoardEdgeFindings(layer *odb.OdbLayer, prims []primitive, prof
 }
 
 func negativeLayerBoardEdgeFindings(layer *odb.OdbLayer, profile []odb.OdbContour, rules Rules) []Finding {
-	if !boardEdgeRulesEnabled(rules) { return nil }
 	profileGeometry:=profileRings(profile)
 	findings:=make([]Finding,0)
 	for _,component:=range layer.CopperComponents {
-		required:=boardEdgeRequirement(component.NetName,rules)
-		if required<=0 { continue }
 		contours:=make([][][2]float64,0,len(component.Contours))
+		outside:=false
 		for _,c:=range component.Contours {
 			ring:=make([][2]float64,0,len(c.Points))
 			for _,pt:=range c.Points { if len(pt)>=2 { ring=append(ring,[2]float64{pt[0],pt[1]}) } }
-			if len(ring)>=3 { contours=append(contours,ring) }
+			if len(ring)>=3 {
+				contours=append(contours,ring)
+				if c.Type=="I" {
+					for i,point:=range ring {
+						if !polygonContains(profileGeometry,point[0],point[1]) { outside=true; break }
+						next:=ring[(i+1)%len(ring)]
+						if !polygonContains(profileGeometry,(point[0]+next[0])/2,(point[1]+next[1])/2) { outside=true; break }
+					}
+				}
+			}
 		}
 		if len(contours)==0 { continue }
-		if point,ok:=contourInteriorPoint(contours[0]); ok && !polygonContains(profileGeometry,point[0],point[1]) {
-			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-COPPER-OUTSIDE-BOARD-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-COPPER-OUTSIDE-BOARD",Layer:layer.Name,Message:"重建后的负极性铜区超出板框"})
+		if outside {
+			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-COPPER-OUTSIDE-BOARD-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-COPPER-OUTSIDE-BOARD",Layer:layer.Name,NetA:component.NetName,NetClassA:netClassName(component.NetName,rules),Message:"重建后的负极性铜区位于板框外或落入板框开槽区域"})
 			continue
 		}
+		required:=boardEdgeRequirement(component.NetName,rules)
+		if required<=0 { continue }
 		d,x,y:=contourSetBoundaryDistance(contours,profileGeometry)
 		if d+1e-9<required {
 			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-BOARD-EDGE-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-MIN-COPPER-TO-BOARD-EDGE",Layer:layer.Name,NetA:component.NetName,NetClassA:netClassName(component.NetName,rules),Message:fmt.Sprintf("负极性铜区到板边/开槽间距 %.4f mm 小于规则要求 %.4f mm",d,required),X:x,Y:y,ActualMM:d,RequiredMM:required})
@@ -83,8 +89,13 @@ func negativeLayerBoardEdgeFindings(layer *odb.OdbLayer, profile []odb.OdbContou
 func primitiveCopperInteriorPoints(p primitive, layer *odb.OdbLayer) [][2]float64 {
 	if p.kind=="line" || p.kind=="arc" {
 		path:=primitivePath(p)
-		if len(path)>0 { return [][2]float64{path[len(path)/2]} }
-		return nil
+		if len(path)==0 { return nil }
+		points:=make([][2]float64,0,len(path)*2)
+		for i,point:=range path {
+			points=append(points,point)
+			if i+1<len(path) { next:=path[i+1]; points=append(points,[2]float64{(point[0]+next[0])/2,(point[1]+next[1])/2}) }
+		}
+		return points
 	}
 	if p.kind=="surface" && p.index>=0 && p.index<len(layer.Features) {
 		f:=layer.Features[p.index]
