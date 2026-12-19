@@ -79,7 +79,7 @@ func TestParseProfileViewBoxIncludesSurfaceArcExtents(t *testing.T) {
 S P 0
 OB 0 0 I
 OS 20 0
-OC 20 10 20 20 N
+OC 20 20 20 10 N
 OS 0 20
 OS 0 0
 OE
