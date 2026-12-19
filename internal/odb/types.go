@@ -37,6 +37,12 @@ type OdbContour struct {
 	Points [][]float64 `json:"points"`
 }
 
+// OdbCopperComponent groups one disconnected copper polygon and its inner holes.
+type OdbCopperComponent struct {
+	Index int `json:"index"`
+	Contours []OdbContour `json:"contours"`
+}
+
 // OdbFeature 图元，对应 odb.ts OdbFeature。坐标均为 mm。
 type OdbFeature struct {
 	SourceIndex int `json:"-"` // zero-based feature record index in the original features file
@@ -98,6 +104,7 @@ type OdbLayer struct {
 	Color    *string              `json:"color,omitempty"`
 	Nets     *[]Net               `json:"nets,omitempty"` // 仅正极性铜层设置（含空数组）
 	CopperContours []OdbContour `json:"copperContours,omitempty"`
+	CopperComponents []OdbCopperComponent `json:"-"`
 	CopperGeometryReconstructed bool `json:"copperGeometryReconstructed,omitempty"`
 	CopperGeometryApproximate bool `json:"copperGeometryApproximate,omitempty"`
 	CopperGeometryError string `json:"copperGeometryError,omitempty"`

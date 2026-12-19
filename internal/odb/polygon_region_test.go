@@ -79,3 +79,15 @@ func TestContoursToGeomRejectsInvalidCoordinatesAndNesting(t *testing.T) {
 	if _,err:=contoursToGeom([]OdbContour{bad});err==nil { t.Fatal("NaN coordinates must be rejected") }
 	if _,err:=contoursToGeom([]OdbContour{squareContour(1,1,2,2,"H")});err==nil { t.Fatal("orphan hole must be rejected") }
 }
+
+func TestReconstructNegativeLayerPreservesDisconnectedComponents(t *testing.T) {
+	profile:=[]OdbContour{
+		squareContour(0,0,4,4,"I"),
+		squareContour(6,0,10,4,"I"),
+		squareContour(1,1,2,2,"H"),
+	}
+	region,err:=ReconstructCopperRegion(OdbLayer{Polarity:"NEGATIVE"},profile)
+	if err!=nil { t.Fatal(err) }
+	if len(region.Components)!=2 { t.Fatalf("expected two disconnected copper components, got %+v",region.Components) }
+	if len(region.Components[0].Contours)==0 || len(region.Components[1].Contours)==0 { t.Fatalf("component contours missing: %+v",region.Components) }
+}

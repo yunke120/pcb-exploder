@@ -13,6 +13,7 @@ import (
 // were polygonized rather than represented as exact curves.
 type CopperRegion struct {
 	Contours   []OdbContour
+	Components []OdbCopperComponent
 	Approximate bool
 }
 
@@ -44,7 +45,7 @@ func ReconstructCopperRegion(layer OdbLayer, boardProfile []OdbContour) (CopperR
 		if err != nil { return CopperRegion{}, fmt.Errorf("boolean operation for feature %d: %w", i, err) }
 	}
 	if len(image) == 0 && !isNegativeLayer(layer) {
-		return CopperRegion{Contours: []OdbContour{}, Approximate: approximate}, nil
+		return CopperRegion{Contours: []OdbContour{}, Components: []OdbCopperComponent{}, Approximate: approximate}, nil
 	}
 	if isNegativeLayer(layer) {
 		if len(boardProfile) == 0 { return CopperRegion{}, fmt.Errorf("negative layer requires a complete board profile") }
@@ -52,14 +53,16 @@ func ReconstructCopperRegion(layer OdbLayer, boardProfile []OdbContour) (CopperR
 		if err != nil { return CopperRegion{}, fmt.Errorf("invalid board profile: %w", err) }
 		if len(image) == 0 { image = polygol.Geom{} }
 		if len(image) == 0 {
-			return CopperRegion{Contours: cloneContours(boardProfile), Approximate: true}, nil
+			components, contours, err := geomToComponents(board)
+			if err != nil { return CopperRegion{}, err }
+			return CopperRegion{Contours: contours, Components: components, Approximate: true}, nil
 		}
 		image, err = polygol.Difference(board, image)
 		if err != nil { return CopperRegion{}, fmt.Errorf("subtract laminate image from board profile: %w", err) }
 	}
-	contours, err := geomToContours(image)
+	components, contours, err := geomToComponents(image)
 	if err != nil { return CopperRegion{}, err }
-	return CopperRegion{Contours: contours, Approximate: approximate}, nil
+	return CopperRegion{Contours: contours, Components: components, Approximate: approximate}, nil
 }
 
 func isNegativeLayer(layer OdbLayer) bool {
@@ -203,18 +206,28 @@ func ringInteriorProbe(ring [][]float64) ([2]float64, bool) {
 }
 
 func geomToContours(geom polygol.Geom) ([]OdbContour, error) {
-	out := make([]OdbContour, 0)
+	_, contours, err := geomToComponents(geom)
+	return contours, err
+}
+
+func geomToComponents(geom polygol.Geom) ([]OdbCopperComponent, []OdbContour, error) {
+	components := make([]OdbCopperComponent, 0, len(geom))
+	all := make([]OdbContour, 0)
 	for pi, polygon := range geom {
 		if len(polygon)==0 { continue }
+		component := OdbCopperComponent{Index:len(components),Contours:make([]OdbContour,0,len(polygon))}
 		for ri, ring := range polygon {
-			if len(ring)<4 { return nil,fmt.Errorf("boolean output polygon %d ring %d is degenerate",pi,ri) }
+			if len(ring)<4 { return nil,nil,fmt.Errorf("boolean output polygon %d ring %d is degenerate",pi,ri) }
 			typ:="H"; if ri==0 { typ="I" }
 			points:=make([][]float64,len(ring))
-			for i,p:=range ring { if len(p)<2 { return nil,fmt.Errorf("boolean output has invalid coordinate") }; points[i]=[]float64{p[0],p[1]} }
-			out=append(out,OdbContour{Type:typ,Points:points})
+			for i,p:=range ring { if len(p)<2 { return nil,nil,fmt.Errorf("boolean output has invalid coordinate") }; points[i]=[]float64{p[0],p[1]} }
+			contour:=OdbContour{Type:typ,Points:points}
+			component.Contours=append(component.Contours,contour)
+			all=append(all,contour)
 		}
+		components=append(components,component)
 	}
-	return out,nil
+	return components,all,nil
 }
 
 func strokePolylineGeom(path [][2]float64, width float64) (polygol.Geom, error) {

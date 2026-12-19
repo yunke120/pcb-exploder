@@ -197,6 +197,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			continue
 		}
 		layer.CopperContours = region.Contours
+		layer.CopperComponents = region.Components
 		layer.CopperGeometryReconstructed = true
 		layer.CopperGeometryApproximate = region.Approximate
 	}
