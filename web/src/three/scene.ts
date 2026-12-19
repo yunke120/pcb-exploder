@@ -229,7 +229,7 @@ export function createBoardScene(host: HTMLElement): BoardScene {
         k.startsWith(item.id + '::'),
       )
       overlayEntries.forEach(([key, overlay], k) => {
-        const alert = key.endsWith('::__isolated__')
+        const alert = key.endsWith('::__isolated__') || key.endsWith('::__conflict__')
         const geo = new THREE.PlaneGeometry(planeW, planeH)
         const mat = new THREE.MeshBasicMaterial({
           map: overlay,

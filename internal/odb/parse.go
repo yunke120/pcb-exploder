@@ -223,13 +223,17 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer) ([]ViaConnect
 				for fi, pad := range cl.Features {
 					if pad.Kind != "pad" || pad.Polarity == "N" || pad.X == nil || pad.Y == nil || math.Hypot(*pad.X-*hole.X, *pad.Y-*hole.Y) > 0.02 { continue }
 					netName := ""
+					netNames := make([]string, 0)
 					if cl.Nets != nil {
 						for _, net := range *cl.Nets {
-							if !net.Explicit || net.Conflict { continue }
-							for _, idx := range net.PrimitiveIdxs { if idx == fi { netName = net.Name; break } }
+							contains := false
+							for _, idx := range net.PrimitiveIdxs { if idx == fi { contains = true; break } }
+							if !contains { continue }
+							if net.Conflict { netNames = append(netNames, net.ConflictNetNames...) } else if net.Explicit { netNames = append(netNames, net.Name) }
 						}
 					}
-					pads = append(pads, ViaPadRef{LayerName: cl.Name, FeatureIndex: fi, NetName: netName})
+					if len(netNames) == 1 { netName = netNames[0] }
+					pads = append(pads, ViaPadRef{LayerName: cl.Name, FeatureIndex: fi, NetName: netName, NetNames: netNames})
 					seenLayers[strings.ToLower(cl.Name)] = true
 				}
 			}
@@ -238,7 +242,9 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer) ([]ViaConnect
 			seenNames := make(map[string]bool)
 			names := make([]string, 0)
 			for _, pad := range pads {
-				if pad.NetName != "" && !seenNames[pad.NetName] { seenNames[pad.NetName] = true; names = append(names, pad.NetName) }
+				candidates := pad.NetNames
+				if len(candidates) == 0 && pad.NetName != "" { candidates = []string{pad.NetName} }
+				for _, name := range candidates { if name != "" && !seenNames[name] { seenNames[name] = true; names = append(names, name) } }
 			}
 			if len(names) > 1 { shorts = append(shorts, ShortCircuit{DrillLayer: drill.Name, X: *hole.X, Y: *hole.Y, NetNames: names, Pads: pads}) }
 		}

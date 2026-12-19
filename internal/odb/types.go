@@ -111,6 +111,7 @@ type ViaPadRef struct {
 	LayerName string `json:"layerName"`
 	FeatureIndex int `json:"featureIndex"`
 	NetName string `json:"netName,omitempty"`
+	NetNames []string `json:"netNames,omitempty"`
 }
 type ViaConnection struct {
 	DrillLayer string `json:"drillLayer"`

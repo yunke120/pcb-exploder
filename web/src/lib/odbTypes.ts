@@ -72,6 +72,7 @@ export interface ViaPadRef {
   layerName: string
   featureIndex: number
   netName?: string
+  netNames?: string[]
 }
 export interface ViaConnection {
   drillLayer: string

@@ -16,7 +16,7 @@ import { PCB_TECH_PRESETS, ASSEMBLY_TECH_PRESETS, pcbAutoSuggestions } from './l
 import { compareStackOrder } from './lib/layers'
 import { computeGlobalBox, type ViewBox, type GlobalBox } from './lib/geometry'
 import { type Net } from './lib/nets'
-import type { ShortCircuit } from './lib/odbTypes'
+import type { ShortCircuit, ViaConnection } from './lib/odbTypes'
 import { renderOdbToTexture } from './lib/render'
 import { parseOdbRemote, type DroppedItem } from './lib/remote'
 import { minSpacing, odbNetShapes, type SpacingResult } from './lib/spacing'
@@ -66,6 +66,8 @@ const spacingPair = ref<[string, string] | null>(null)
 const widthResults = ref<LayerWidthResult[]>([])
 const widthComputed = ref(false)
 const shortCircuits = ref<ShortCircuit[]>([])
+const viaLinks = ref<ViaConnection[]>([])
+const conflictOverlays = ref<Record<string, THREE.Texture>>({})
 const shortCircuitMarks = computed<ShortCircuitMark[]>(() => shortCircuits.value.flatMap((s) => s.pads.map((p) => ({ layerId: `odb-${p.layerName}`, x: s.x, y: s.y, label: s.netNames.join(' / ') }))))
 const shortCircuitAlerts = computed(() => shortCircuits.value.map((s) => ({ ...s, layers: [...new Set(s.pads.map((p) => p.layerName))] })))
 const widthMarks = computed<WidthMark[]>(() =>
@@ -86,6 +88,7 @@ const isolatedOverlays = ref<Record<string, THREE.Texture>>({})
 const allOverlays = computed<Record<string, THREE.Texture>>(() => ({
   ...netOverlays.value,
   ...isolatedOverlays.value,
+  ...conflictOverlays.value,
 }))
 
 // 印制板图 / 组件图技术要求（选择键：自动项 a:<idx>、预置项 p:<idx>）
@@ -163,6 +166,24 @@ function computeMinWidth(): void {
 }
 
 /** 释放孤立铜高亮纹理 */
+function disposeConflictOverlays(): void {
+  for (const t of Object.values(conflictOverlays.value)) t.dispose()
+  conflictOverlays.value = {}
+}
+
+function showConflictHighlights(layers: import('./lib/odbTypes').OdbLayer[], g: GlobalBox, asp: number): void {
+  disposeConflictOverlays()
+  const out: Record<string, THREE.Texture> = {}
+  for (const layer of layers) {
+    const indices = new Set<number>((layer.nets ?? []).filter((n) => n.conflict).flatMap((n) => n.primitiveIdxs))
+    if (indices.size === 0) continue
+    try {
+      out[`odb-${layer.name}::__conflict__`] = renderOdbToTexture(layer, g, asp, '#ff1744', indices, 2048)
+    } catch (e) { console.warn('短路图元高亮失败:', layer.name, e) }
+  }
+  conflictOverlays.value = out
+}
+
 function disposeIsolatedOverlays(): void {
   for (const t of Object.values(isolatedOverlays.value)) t.dispose()
   isolatedOverlays.value = {}
@@ -285,6 +306,7 @@ const mergedNets = computed<MergedNet[]>(() => {
 async function handleOdb(dropped: DroppedItem[]): Promise<void> {
   const design = await parseOdbRemote(dropped)
   shortCircuits.value = design.shortCircuits ?? []
+  viaLinks.value = design.viaLinks ?? []
   const renderable = design.layers.filter((l) => l.meta.renderable && l.features.length > 0)
   if (renderable.length === 0) {
     error.value = 'ODB++ 未解析出可渲染图层，请确认目录结构包含 steps/<step>/layers/<name>/features。'
@@ -300,6 +322,7 @@ async function handleOdb(dropped: DroppedItem[]): Promise<void> {
   for (const old of itemsRefValue) old.texture?.dispose()
   for (const t of Object.values(netOverlays.value)) t.dispose()
   disposeIsolatedOverlays()
+  disposeConflictOverlays()
   isolatedResult.value = null
   isolatedChecking.value = false
   isolatedChecked.value = false
@@ -328,6 +351,7 @@ async function handleOdb(dropped: DroppedItem[]): Promise<void> {
   selectedNets.value = new Set()
   netOverlays.value = {}
   visible.value = new Set(withTex.map((t) => t.id))
+  showConflictHighlights(design.layers, g, asp)
 
   // 技术要求：自动生成建议（印制板图）+ 默认全选预置条目，自定义条目清空
   const copperLayers = design.layers.filter(
@@ -699,6 +723,7 @@ watch(
           :merged-nets="mergedNets"
           :conflicts="netConflicts"
           :short-circuits="shortCircuitAlerts"
+          :via-links="viaLinks"
           :selected="selectedNets"
           :colors="netColors"
           :spacing-results="spacingResults"
