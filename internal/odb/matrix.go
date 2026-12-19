@@ -46,7 +46,7 @@ func parseMatrix(text string) []MatrixLayer {
 		ltype := get(reType)
 		name := get(reName)
 		pol := "POSITIVE"
-		if get(rePolarity) == "NEGATIVE" {
+		if strings.EqualFold(get(rePolarity), "NEGATIVE") {
 			pol = "NEGATIVE"
 		}
 		if name != "" {
