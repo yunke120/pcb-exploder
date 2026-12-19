@@ -145,11 +145,11 @@ func TestRunWarnsForCopperGeometryNotCoveredByClearanceEngine(t *testing.T) {
 		Nets: &nets,
 	}
 	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test"})
-	if report.Summary.Warnings != 2 {
-		t.Fatalf("expected warnings for unsupported arc and surface geometry, got %+v", report.Summary)
+	if report.Summary.Warnings != 1 {
+		t.Fatalf("expected warning for unsupported surface geometry, got %+v", report.Summary)
 	}
 	for _, finding := range report.Findings {
-		if finding.Rule != "DRC-GEOMETRY-UNSUPPORTED" {
+		if finding.Rule != "DRC-GEOMETRY-UNSUPPORTED" || finding.Message == "" {
 			t.Fatalf("unexpected finding: %+v", finding)
 		}
 	}

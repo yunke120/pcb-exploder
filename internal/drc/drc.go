@@ -209,7 +209,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	if !trackRuleEnabled { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm 或 netRules（单位 mm）") }
 	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
 	report.Notes = append(report.Notes, "间距检查仅对已支持几何执行；每个未纳入检查的正极性铜图元会生成 DRC-GEOMETRY-UNSUPPORTED 警告。负极性铜图元的反向合成与铺铜热焊盘/避让重建尚未实现。")
-	report.Notes = append(report.Notes, "线宽检查当前覆盖直线走线；载流能力、温升、压降、爬电距离和电气间隙尚未自动判定。网络类别中的电压、电流、铜厚、温升及绝缘参数仅作为规则输入元数据。")
+	report.Notes = append(report.Notes, "线宽检查当前覆盖直线和圆弧走线；载流能力、温升、压降、爬电距离和电气间隙尚未自动判定。网络类别中的电压、电流、铜厚、温升及绝缘参数仅作为规则输入元数据。")
 	// Configuration findings are appended after geometry checks; rebuild ordering and totals.
 	sort.Slice(report.Findings, func(i, j int) bool {
 		if report.Findings[i].Severity != report.Findings[j].Severity { return severityRank(report.Findings[i].Severity) < severityRank(report.Findings[j].Severity) }
