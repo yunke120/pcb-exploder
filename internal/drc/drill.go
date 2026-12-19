@@ -85,20 +85,27 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			for _,cl:=range span {
 				layer:=cl.layer
 				if strings.EqualFold(strings.TrimSpace(layer.Polarity),"NEGATIVE") {
-					if typ=="plated" {
-						findings=append(findings,Finding{ID:"DRC-DRILL-PTH-NEGATIVE-"+drill.Name+"-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"负极性铜区网络归属尚未解析，镀铜孔到该层的异网间距检查已跳过"})
-						continue
-					}
 					if !layer.CopperGeometryReconstructed {
-						findings=append(findings,Finding{ID:"DRC-DRILL-NEGATIVE-"+drill.Name+"-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"负极性层铜区未重建，无法执行非镀铜孔到铜间距检查"})
+						findings=append(findings,Finding{ID:"DRC-DRILL-NEGATIVE-"+drill.Name+"-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"负极性层铜区未重建，无法执行钻孔到铜间距检查"})
 						continue
 					}
 					for _,component:=range layer.CopperComponents {
+						if typ=="plated" {
+							if component.NetConflict || component.NetName=="" {
+								findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-PTH-NEGATIVE-UNASSIGNED-%s-%d-%s-C%d",drill.Name,holeIndex,layer.Name,component.Index),Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"负极性铜区域未唯一归属 PLN 网络，镀铜孔异网间距未覆盖该区域"})
+								continue
+							}
+							if holeNets[component.NetName] { continue }
+						}
 						contours:=componentToRings(component)
 						d:=pointToCopperRingsDistance(*hole.X,*hole.Y,drillDia/2,contours)
 						if d+1e-9<rules.MinDrillToCopperClearanceMM {
-							findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-CLEARANCE-%s-%d-%s-C%d",drill.Name,holeIndex,layer.Name,component.Index),Severity:"error",Rule:"PCB-MIN-DRILL-TO-COPPER-CLEARANCE",Layer:layer.Name,Message:fmt.Sprintf("非镀铜孔到负极性铜区间距 %.4f mm 小于规则要求 %.4f mm",d,rules.MinDrillToCopperClearanceMM),X:value(hole.X),Y:value(hole.Y),ActualMM:d,RequiredMM:rules.MinDrillToCopperClearanceMM})
+							message:=fmt.Sprintf("钻孔到负极性铜区间距 %.4f mm 小于规则要求 %.4f mm",d,rules.MinDrillToCopperClearanceMM)
+							findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-CLEARANCE-%s-%d-%s-C%d",drill.Name,holeIndex,layer.Name,component.Index),Severity:"error",Rule:"PCB-MIN-DRILL-TO-COPPER-CLEARANCE",Layer:layer.Name,NetA:component.NetName,NetB:firstSorted(holeNets),Message:message,X:value(hole.X),Y:value(hole.Y),ActualMM:d,RequiredMM:rules.MinDrillToCopperClearanceMM})
 						}
+					}
+					if typ=="plated" && len(holeNets)==0 {
+						findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-PTH-NET-UNRESOLVED-%s-%d",drill.Name,holeIndex),Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"镀铜孔未解析到正极性焊盘网络，负极性层异网间距可能不完整"})
 					}
 					continue
 				}
