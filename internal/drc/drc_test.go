@@ -797,3 +797,20 @@ func TestRunWarnsWhenIPC2221SizingExceedsPublishedRange(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-CURRENT-SIZING-OUT-OF-RANGE" { return } }
 	t.Fatalf("expected IPC-2221 range warning: %+v",report.Findings)
 }
+
+func TestRunDetectsCopperOutsideBoardWithoutClearanceRule(t *testing.T) {
+	profile:=boardEdgeTestSquare(0,0,10,10,"I")
+	nets:=[]odb.Net{{ID:0,Name:"VIN",PrimitiveIdxs:[]int{0},Explicit:true}}
+	layer:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.5,H:0.5}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(10.2),Y:ptr(5)}},Nets:&nets}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:[]odb.OdbContour{profile}},Rules{Name:"test"})
+	for _,f:=range report.Findings { if f.Rule=="PCB-COPPER-OUTSIDE-BOARD" { return } }
+	t.Fatalf("expected outside-board finding even without a configured clearance: %+v",report.Findings)
+}
+
+func TestRunDetectsNegativePlaneOutsideBoardWithoutClearanceRule(t *testing.T) {
+	profile:=boardEdgeTestSquare(0,0,10,10,"I")
+	plane:=odb.OdbLayer{Name:"plane",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]odb.OdbCopperComponent{{Index:0,NetName:"GND",NetNames:[]string{"GND"},Contours:[]odb.OdbContour{boardEdgeTestSquare(9,2,11,6,"I")}}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{plane},ProfileContours:[]odb.OdbContour{profile}},Rules{Name:"test"})
+	for _,f:=range report.Findings { if f.Rule=="PCB-COPPER-OUTSIDE-BOARD" { return } }
+	t.Fatalf("expected negative plane outside-board finding: %+v",report.Findings)
+}
