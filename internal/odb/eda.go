@@ -37,13 +37,52 @@ type EDAFeatureRef struct {
 	FeatureIndex int `json:"featureIndex"`
 }
 
+type EDAFeatureAssignment struct {
+	NetIndex int `json:"netIndex"`
+	NetName string `json:"netName"`
+	SubnetType string `json:"subnetType"`
+	FeatureType string `json:"featureType"`
+}
+
+// FeatureAssignments returns the EDA net/subnet owners for feature indexes on
+// one layer. The caller must respect FeatureType: L references laminate, not copper.
+func (d *EDAData) FeatureAssignments(layerName, featureType string) map[int][]EDAFeatureAssignment {
+	out := map[int][]EDAFeatureAssignment{}
+	if d == nil { return out }
+	for _, net := range d.Nets {
+		for _, subnet := range net.Subnets {
+			for _, ref := range subnet.Features {
+				if !strings.EqualFold(ref.LayerName, layerName) { continue }
+				if featureType != "" && !strings.EqualFold(ref.Type, featureType) { continue }
+				out[ref.FeatureIndex] = append(out[ref.FeatureIndex], EDAFeatureAssignment{
+					NetIndex: net.Index, NetName: net.Name, SubnetType: subnet.Type, FeatureType: ref.Type,
+				})
+			}
+		}
+	}
+	return out
+}
+
 func parseEDAData(text string) (*EDAData, error) {
 	data := &EDAData{LayerNames: []string{}, Nets: []EDANet{}, NetAttributeNames: map[int]string{}, NetAttributeText: map[int]string{}}
 	currentNet, currentSubnet := -1, -1
 	inLayerList := false
 	for lineNo, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") { continue }
+		if line == "" { continue }
+		if strings.HasPrefix(line, "#@") || strings.HasPrefix(line, "#&") {
+			fields := strings.Fields(strings.TrimPrefix(line, "#"))
+			if len(fields) >= 2 {
+				prefix := fields[0][:1]
+				idx, err := strconv.Atoi(fields[0][1:])
+				if err == nil {
+					if prefix == "@" { data.NetAttributeNames[idx] = strings.Join(fields[1:], " ") } else { data.NetAttributeText[idx] = strings.Join(fields[1:], " ") }
+				}
+			}
+			inLayerList = false
+			continue
+		}
+		if strings.HasPrefix(line, "#") { continue }
 		fields := strings.Fields(line)
 		if len(fields) == 0 { continue }
 		if inLayerList && !isEDARecord(fields[0]) {

@@ -39,3 +39,16 @@ FID C 4 12`)
 	if len(data.Warnings)==0 { t.Fatal("out-of-range FID layer index should be reported") }
 	if data.Nets[0].Subnets[0].Features[0].LayerName!="" { t.Fatal("invalid layer index must not be assigned a name") }
 }
+
+func TestEDAFeatureAssignmentsPreserveSubnetAndFeatureKind(t *testing.T) {
+	data,err:=parseEDAData(`LYR top plane
+NET GND
+SNT PLN S C 0
+FID C 1 4
+FID L 1 5`)
+	if err!=nil { t.Fatal(err) }
+	copper:=data.FeatureAssignments("plane","C")
+	if len(copper[4])!=1 || copper[4][0].NetName!="GND" || copper[4][0].SubnetType!="PLN" { t.Fatalf("copper feature assignment lost: %+v",copper) }
+	laminate:=data.FeatureAssignments("plane","L")
+	if len(laminate[5])!=1 || laminate[5][0].FeatureType!="L" { t.Fatalf("laminate feature assignment lost: %+v",laminate) }
+}
