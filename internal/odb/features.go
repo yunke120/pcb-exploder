@@ -48,6 +48,8 @@ func parseFeatures(text string) parsedFeatures {
 	maxX := math.Inf(-1)
 	maxY := math.Inf(-1)
 	color := ""
+	attrNames := make(map[int]string)
+	attrTexts := make(map[int]string)
 
 	touch := func(x, y float64, r float64) {
 		minX = math.Min(minX, x-r)
@@ -60,12 +62,7 @@ func parseFeatures(text string) parsedFeatures {
 	n := len(lines)
 	i := 0
 	for i < n {
-		line := lines[i]
-		// 去掉行内注释
-		if semi := strings.Index(line, ";"); semi >= 0 {
-			line = line[:semi]
-		}
-		line = strings.TrimSpace(line)
+		line := strings.TrimSpace(lines[i])
 		if line == "" {
 			i++
 			continue
@@ -79,19 +76,23 @@ func parseFeatures(text string) parsedFeatures {
 			i++
 			continue
 		}
-		// 其它定义（@ & #）跳过；# 行中若含 Layer_Color 则记录该层颜色
-		if line[0] == '@' || line[0] == '&' || line[0] == '#' {
-			if line[0] == '#' && color == "" {
-				if mc := reLayerClr.FindStringSubmatch(line); mc != nil {
-					if c, ok := parseLayerColor(mc[1]); ok {
-						color = c
-					}
-				}
-			}
-			i++
-			continue
+		// Feature attribute lookup tables must be retained for drill classification.
+		if line[0] == '@' {
+			if m := reAttrName.FindStringSubmatch(line); m != nil { if idx, ok := jsParseInt(m[1]); ok { attrNames[idx] = strings.TrimSpace(m[2]) } }
+			i++; continue
 		}
-		parts := strings.Fields(line)
+		if line[0] == '&' {
+			if m := reAttrText.FindStringSubmatch(line); m != nil { if idx, ok := jsParseInt(m[1]); ok { attrTexts[idx] = strings.TrimSpace(m[2]) } }
+			i++; continue
+		}
+		if line[0] == '#' {
+			if color == "" { if mc := reLayerClr.FindStringSubmatch(line); mc != nil { if c, ok := parseLayerColor(mc[1]); ok { color = c } } }
+			i++; continue
+		}
+		segments := strings.Split(line, ";")
+		parts := strings.Fields(strings.TrimSpace(segments[0]))
+		if len(parts) == 0 { i++; continue }
+		attrs := parseFeatureAttributes(segments, attrNames, attrTexts)
 		code := parts[0]
 		if code == "P" && len(parts) >= 5 {
 			x := pf(parts[1]) * inchToMm
@@ -100,10 +101,13 @@ func parseFeatures(text string) parsedFeatures {
 			if parts[4] == "N" {
 				pol = "N"
 			}
-			features = append(features, OdbFeature{
-				Kind: "pad", Symbol: piIdx(parts[3]), Polarity: pol, X: f64(x), Y: f64(y),
-			})
-			sy, has := symbols[piIdx(parts[3])]
+			symIdx := piIdx(parts[3])
+			rotation, mirror := parsePadOrientation(parts[6:])
+			f := OdbFeature{Kind: "pad", Symbol: symIdx, Polarity: pol, X: f64(x), Y: f64(y), Rotation: rotation, Mirror: mirror, Attributes: attrs}
+			if len(parts) > 5 { f.DCode = piIdx(parts[5]) }
+			if v, ok := attrs[".drill"]; ok { f.DrillType = drillOptionName(v) }
+			features = append(features, f)
+			sy, has := symbols[symIdx]
 			r := 0.5
 			if has {
 				r = symRadiusPad(&sy)
@@ -121,10 +125,9 @@ func parseFeatures(text string) parsedFeatures {
 			if parts[6] == "N" {
 				pol = "N"
 			}
-			features = append(features, OdbFeature{
-				Kind: "line", Symbol: piIdx(parts[5]), Polarity: pol,
-				X1: f64(x1), Y1: f64(y1), X2: f64(x2), Y2: f64(y2),
-			})
+			f := OdbFeature{Kind: "line", Symbol: piIdx(parts[5]), Polarity: pol, X1: f64(x1), Y1: f64(y1), X2: f64(x2), Y2: f64(y2), Attributes: attrs}
+			if len(parts) > 7 { f.DCode = piIdx(parts[7]) }
+			features = append(features, f)
 			sy, has := symbols[piIdx(parts[5])]
 			r := 0.5
 			if has {
@@ -146,10 +149,9 @@ func parseFeatures(text string) parsedFeatures {
 			if parts[8] == "N" {
 				pol = "N"
 			}
-			features = append(features, OdbFeature{
-				Kind: "arc", Symbol: piIdx(parts[7]), Polarity: pol,
-				X1: f64(x1), Y1: f64(y1), X2: f64(x2), Y2: f64(y2), Cx: f64(cx), Cy: f64(cy),
-			})
+			f := OdbFeature{Kind: "arc", Symbol: piIdx(parts[7]), Polarity: pol, X1: f64(x1), Y1: f64(y1), X2: f64(x2), Y2: f64(y2), Cx: f64(cx), Cy: f64(cy), Attributes: attrs}
+			if len(parts) > 9 { f.DCode = piIdx(parts[9]); if len(parts) > 10 { f.ArcCW = strings.EqualFold(parts[10], "Y") } }
+			features = append(features, f)
 			sy, has := symbols[piIdx(parts[7])]
 			r := 0.5
 			if has {
@@ -173,11 +175,7 @@ func parseFeatures(text string) parsedFeatures {
 			var cur [][]float64
 			i++
 			for i < n {
-				l2 := lines[i]
-				if semi := strings.Index(l2, ";"); semi >= 0 {
-					l2 = l2[:semi]
-				}
-				l2 = strings.TrimSpace(l2)
+				l2 := strings.TrimSpace(strings.SplitN(lines[i], ";", 2)[0])
 				if l2 == "" {
 					i++
 					continue
@@ -235,6 +233,14 @@ func parseFeatures(text string) parsedFeatures {
 		i++
 	}
 
+	// Include the complete directed arc sweep in the layer view box.
+	for _, f := range features {
+		if f.Kind == "arc" {
+			r := 0.0
+			if sy, ok := symbols[f.Symbol]; ok { r = symRadiusLine(&sy) }
+			for _, p := range arcPolyline(&f, symbols) { touch(p[0], p[1], r) }
+		}
+	}
 	vb := ViewBox{MinX: 0, MinY: 0, W: 1, H: 1}
 	if !math.IsInf(minX, 0) && !math.IsNaN(minX) {
 		vb = ViewBox{MinX: minX, MinY: minY, W: maxX - minX, H: maxY - minY}
@@ -255,7 +261,7 @@ func symRadiusPad(sy *OdbSymbol) float64 {
 	if sy.D != nil {
 		return *sy.D / 2
 	}
-	return sy.W / 2
+	return math.Hypot(sy.W, sy.H) / 2
 }
 
 // symRadiusLine 对应 (sy?.d ?? Math.min(sy?.w ?? 1, sy?.h ?? 1))/2 —— 走线/圆弧的半径。
@@ -264,4 +270,36 @@ func symRadiusLine(sy *OdbSymbol) float64 {
 		return *sy.D / 2
 	}
 	return math.Min(sy.W, sy.H) / 2
+}
+
+
+func parseFeatureAttributes(segments []string, names map[int]string, texts map[int]string) map[string]string {
+	out := make(map[string]string)
+	if len(segments) < 2 { return out }
+	for _, item := range strings.Split(segments[1], ",") {
+		kv := strings.SplitN(strings.TrimSpace(item), "=", 2)
+		if len(kv) == 0 { continue }
+		idx, ok := jsParseInt(kv[0])
+		if !ok { continue }
+		name := names[idx]
+		if name == "" { continue }
+		value := ""
+		if len(kv) == 2 { value = strings.TrimSpace(kv[1]) }
+		// .drill is an OPTION index; do not mistake its numeric value for a TEXT-table index.
+		if name != ".drill" {
+			if textIdx, ok := jsParseInt(value); ok {
+				if text, found := texts[textIdx]; found { value = text }
+			}
+		}
+		out[name] = value
+	}
+	return out
+}
+func drillOptionName(value string) string {
+	switch strings.TrimSpace(strings.ToLower(value)) { case "0": return "plated"; case "1": return "non_plated"; case "2": return "via"; default: return strings.ToLower(strings.TrimSpace(value)) }
+}
+func parsePadOrientation(parts []string) (*float64,bool) {
+	if len(parts)==0 { return nil,false }; code,ok:=jsParseInt(parts[0]); if !ok { return nil,false }
+	switch code { case 0,1,2,3: return f64(float64(code)*90),false; case 4,5,6,7: return f64(float64(code-4)*90),true; case 8,9: angle:=0.0; if len(parts)>1 { angle=pf(parts[1]) }; return f64(angle),code==9 }
+	return nil,false
 }
