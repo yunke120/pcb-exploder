@@ -20,6 +20,11 @@ export interface OdbSymbol {
 
 export type OdbFeatKind = 'pad' | 'line' | 'arc' | 'surface'
 
+export interface OdbContour {
+  type: 'I' | 'H'
+  points: number[][] // [x,y] mm; nested contours use even-odd fill
+}
+
 export interface OdbFeature {
   kind: OdbFeatKind
   symbol: number

@@ -135,20 +135,34 @@ function drawFeature(
       }
       ctx.stroke()
     }
-  } else if (f.kind === 'surface' && f.poly && f.poly.length >= 3) {
+  } else if (f.kind === 'surface' && (f.contours?.length || (f.poly && f.poly.length >= 3))) {
     ctx.beginPath()
-    ctx.moveTo(f.poly[0][0], f.poly[0][1])
-    for (let k = 1; k < f.poly.length; k++) ctx.lineTo(f.poly[k][0], f.poly[k][1])
-    ctx.closePath()
-    if (f.holes) {
-      for (const h of f.holes) {
-        if (h.length < 3) continue
-        ctx.moveTo(h[0][0], h[0][1])
-        for (let k = 1; k < h.length; k++) ctx.lineTo(h[k][0], h[k][1])
+    if (f.contours?.length) {
+      // ODB++ may contain multiple islands, holes, and nested islands. Canvas even-odd
+      // filling preserves the topology without assuming that every ring is a hole.
+      for (const contour of f.contours) {
+        const points = contour.points
+        if (points.length < 3) continue
+        ctx.moveTo(points[0][0], points[0][1])
+        for (let k = 1; k < points.length; k++) ctx.lineTo(points[k][0], points[k][1])
         ctx.closePath()
       }
       ctx.fill('evenodd')
-    } else ctx.fill()
+    } else if (f.poly && f.poly.length >= 3) {
+      // Backward compatibility for older API payloads that only contain poly/holes.
+      ctx.moveTo(f.poly[0][0], f.poly[0][1])
+      for (let k = 1; k < f.poly.length; k++) ctx.lineTo(f.poly[k][0], f.poly[k][1])
+      ctx.closePath()
+      if (f.holes?.length) {
+        for (const h of f.holes) {
+          if (h.length < 3) continue
+          ctx.moveTo(h[0][0], h[0][1])
+          for (let k = 1; k < h.length; k++) ctx.lineTo(h[k][0], h[k][1])
+          ctx.closePath()
+        }
+        ctx.fill('evenodd')
+      } else ctx.fill()
+    }
   }
   ctx.restore()
 }
