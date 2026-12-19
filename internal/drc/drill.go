@@ -243,7 +243,7 @@ func value(p *float64) float64 { if p==nil { return 0 }; return *p }
 
 func drillHoleFeatureNetNames(data *odb.EDAData,layerName string,sourceIndex int) []string {
 	if data==nil || sourceIndex<0 { return nil }
-	assignments:=data.FeatureAssignments(layerName)
+	assignments:=data.FeatureAssignments(layerName,"H")
 	seen:=map[string]bool{}
 	for _,assignment:=range assignments[sourceIndex] {
 		if !strings.EqualFold(assignment.FeatureType,"H") || assignment.NetName=="" { continue }
