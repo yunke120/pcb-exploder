@@ -32,6 +32,7 @@ func parseLayerColor(raw string) (string, bool) {
 type parsedFeatures struct {
 	symbols  map[int]OdbSymbol
 	features []OdbFeature
+	sourceFeatureCount int
 	vb       ViewBox
 	color    string // "" 表示未定义（TS undefined）
 }
@@ -97,7 +98,7 @@ func parseFeatures(text string) parsedFeatures {
 		code := strings.ToUpper(parts[0])
 		featureSourceIndex := -1
 		switch code {
-		case "P", "L", "A", "S", "T":
+		case "P", "L", "A", "S", "T", "TO":
 			featureSourceIndex = sourceFeatureIndex
 			sourceFeatureIndex++
 		}
@@ -289,7 +290,7 @@ func parseFeatures(text string) parsedFeatures {
 	if !math.IsInf(minX, 0) && !math.IsNaN(minX) {
 		vb = ViewBox{MinX: minX, MinY: minY, W: maxX - minX, H: maxY - minY}
 	}
-	return parsedFeatures{symbols: symbols, features: features, vb: vb, color: color}
+	return parsedFeatures{symbols: symbols, features: features, sourceFeatureCount: sourceFeatureIndex, vb: vb, color: color}
 }
 
 
