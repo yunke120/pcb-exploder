@@ -16,6 +16,7 @@ type Rules struct {
 	CheckNetConflicts    bool    `json:"checkNetConflicts"`
 	MinTrackWidthMM      float64 `json:"minTrackWidthMm"`
 	MinClearanceMM       float64 `json:"minClearanceMm"`
+	MinCopperToBoardEdgeMM float64 `json:"minCopperToBoardEdgeMm,omitempty"`
 	NetRules             map[string]NetRule `json:"netRules,omitempty"`
 	NetClassAssignments  map[string]string `json:"netClassAssignments,omitempty"`
 	NetClasses           map[string]NetClassRule `json:"netClasses,omitempty"`
@@ -39,6 +40,7 @@ type NetClassRule struct {
 	MaxTempRiseC float64 `json:"maxTempRiseC,omitempty"`
 	MinCreepageMM float64 `json:"minCreepageMm,omitempty"`
 	MinElectricalClearanceMM float64 `json:"minElectricalClearanceMm,omitempty"`
+	MinBoardEdgeClearanceMM float64 `json:"minBoardEdgeClearanceMm,omitempty"`
 }
 
 func DefaultRules() Rules {
@@ -96,6 +98,11 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	if design.EDAData != nil && len(design.EDAData.Warnings) > 0 {
 		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-WARNINGS",Severity:"warning",Rule:"ODB-EDA-DATA-WARNINGS",Message:fmt.Sprintf("EDA data contains %d incomplete or unsupported FID/metadata records; EDA-based net assignments may be incomplete",len(design.EDAData.Warnings))})
 	}
+	boardEdgeEnabled := boardEdgeRulesEnabled(rules)
+	boardProfileReady := len(design.ProfileContours) > 0 && !design.ProfileGeometryIncomplete
+	if boardEdgeEnabled && !boardProfileReady {
+		report.Findings = append(report.Findings, Finding{ID:"DRC-BOARD-EDGE-PROFILE",Severity:"warning",Rule:"PCB-BOARD-EDGE-CHECK-UNAVAILABLE",Message:"已启用铜到板边间距规则，但 ODB++ step profile 缺失或不完整，无法执行该项检查"})
+	}
 	if rules.CheckShorts {
 		for i, s := range design.ShortCircuits {
 			x, y := s.X, s.Y
@@ -111,6 +118,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		// (including its background) is reconstructed, running ordinary copper DRC
 		// on a negative layer would produce untrustworthy geometry results.
 		if strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") {
+			if boardEdgeEnabled && boardProfileReady && layer.CopperGeometryReconstructed {
+				report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer, design.ProfileContours, rules)...)
+			}
 			message := "该负极性铜层尚未重建："
 			rule := "DRC-GEOMETRY-UNSUPPORTED"
 			if layer.CopperGeometryReconstructed {
@@ -158,6 +168,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		}
 		prims := buildPrimitives(&layer)
 		report.Findings = append(report.Findings, unsupportedGeometryFindings(&layer)...)
+		if boardEdgeEnabled && boardProfileReady {
+			report.Findings = append(report.Findings, positiveLayerBoardEdgeFindings(&layer, prims, design.ProfileContours, rules)...)
+		}
 		// Sort by copper bounding-box min-X to prune distant clearance candidates.
 		sort.Slice(prims, func(i, j int) bool { return primitiveMinX(prims[i]) < primitiveMinX(prims[j]) })
 		maxTrackWidth := rules.MinTrackWidthMM

@@ -467,3 +467,46 @@ func TestRunReportsMalformedEDADataCoverageWarning(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="ODB-EDA-DATA-WARNINGS" { found=true } }
 	if !found { t.Fatalf("expected EDA data coverage warning, got %+v",report.Findings) }
 }
+
+func boardEdgeTestSquare(x1,y1,x2,y2 float64, typ string) odb.OdbContour {
+	return odb.OdbContour{Type:typ,Points:[][]float64{{x1,y1},{x2,y1},{x2,y2},{x1,y2},{x1,y1}}}
+}
+
+func TestRunChecksCopperToOuterBoardEdge(t *testing.T) {
+	nets:=[]odb.Net{{ID:0,Name:"HV_BUS",PrimitiveIdxs:[]int{0},Explicit:true}}
+	layer:=odb.OdbLayer{Name:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.5,H:0.5}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:floatPtr(0.5),Y:floatPtr(5)},
+	},Nets:&nets}
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I")}}
+	report:=Run(design,Rules{Name:"test",MinCopperToBoardEdgeMM:0.5})
+	found:=false
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-COPPER-TO-BOARD-EDGE" { found=true; if math.Abs(f.ActualMM-0.25)>0.03 || f.RequiredMM!=0.5 { t.Fatalf("unexpected board edge measurement: %+v",f) } } }
+	if !found { t.Fatalf("expected board edge clearance finding: %+v",report.Findings) }
+}
+
+func TestRunUsesNetClassBoardEdgeRequirement(t *testing.T) {
+	nets:=[]odb.Net{{ID:0,Name:"HV_BUS",PrimitiveIdxs:[]int{0},Explicit:true}}
+	layer:=odb.OdbLayer{Name:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.5,H:0.5}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:floatPtr(0.5),Y:floatPtr(5)},
+	},Nets:&nets}
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I")}}
+	report:=Run(design,Rules{Name:"test",MinCopperToBoardEdgeMM:0.1,NetClassAssignments:map[string]string{"HV_BUS":"HIGH_VOLTAGE"},NetClasses:map[string]NetClassRule{"HIGH_VOLTAGE":{MinBoardEdgeClearanceMM:0.6}}})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-COPPER-TO-BOARD-EDGE" { if f.RequiredMM!=0.6 { t.Fatalf("net class requirement not applied: %+v",f) }; return } }
+	t.Fatalf("expected net class board-edge finding: %+v",report.Findings)
+}
+
+func TestRunChecksReconstructedNegativeCopperAtBoardEdge(t *testing.T) {
+	layer:=odb.OdbLayer{Name:"plane",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]odb.OdbCopperComponent{{Index:0,Contours:[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I")}}}}
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I")}}
+	report:=Run(design,Rules{Name:"test",MinCopperToBoardEdgeMM:0.2})
+	found:=false
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-COPPER-TO-BOARD-EDGE" { found=true; if f.ActualMM>1e-6 { t.Fatalf("copper touching board edge should have zero clearance: %+v",f) } } }
+	if !found { t.Fatalf("expected negative-plane board edge finding: %+v",report.Findings) }
+}
+
+func TestRunWarnsWhenBoardProfileUnavailableForEdgeRule(t *testing.T) {
+	report:=Run(&odb.OdbDesign{},Rules{Name:"test",MinCopperToBoardEdgeMM:0.3})
+	found:=false
+	for _,f:=range report.Findings { if f.Rule=="PCB-BOARD-EDGE-CHECK-UNAVAILABLE" { found=true } }
+	if !found { t.Fatalf("expected profile coverage warning: %+v",report.Findings) }
+}

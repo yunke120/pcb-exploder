@@ -20,15 +20,18 @@
       "copperThicknessUm": 0,
       "maxTempRiseC": 0,
       "minCreepageMm": 0,
-      "minElectricalClearanceMm": 0
+      "minElectricalClearanceMm": 0,
+      "minBoardEdgeClearanceMm": 0
     },
     "SWITCH_NODE": {
       "minTrackWidthMm": 0,
-      "minCopperClearanceMm": 0
+      "minCopperClearanceMm": 0,
+      "minBoardEdgeClearanceMm": 0
     },
     "POWER_RETURN": {
       "minTrackWidthMm": 0,
-      "minCopperClearanceMm": 0
+      "minCopperClearanceMm": 0,
+      "minBoardEdgeClearanceMm": 0
     }
   },
   "clearanceMatrix": {
@@ -45,5 +48,6 @@
       "HIGH_VOLTAGE": 0,
       "SWITCH_NODE": 0
     }
-  }
+  },
+  "minCopperToBoardEdgeMm": 0
 }
