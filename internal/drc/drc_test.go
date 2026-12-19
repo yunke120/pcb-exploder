@@ -712,3 +712,23 @@ func TestRunReportsCreepageStraightLineLowerBound(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND" { if f.Severity!="warning" || math.Abs(f.ActualMM-0.6)>0.03 || f.RequiredMM!=1.0 { t.Fatalf("unexpected creepage screening finding: %+v",f) }; return } }
 	t.Fatalf("expected creepage lower-bound warning: %+v",report.Findings)
 }
+
+func TestIPC2221MinimumTrackWidthExternalAndInternal(t *testing.T) {
+	external,ok:=ipc2221MinimumTrackWidth(10,35,10,true)
+	if !ok || math.Abs(external-7.18)>0.15 { t.Fatalf("unexpected IPC-2221 external width: %.4f mm, ok=%v",external,ok) }
+	internal,ok:=ipc2221MinimumTrackWidth(10,35,10,false)
+	if !ok || internal<=external*2 { t.Fatalf("internal layer should require materially wider copper: %.4f vs %.4f",internal,external) }
+}
+
+func TestRunUsesIPC2221CurrentSizingModelForTrackWidth(t *testing.T) {
+	nets:=[]odb.Net{{ID:0,Name:"PWR",PrimitiveIdxs:[]int{0},Explicit:true}}
+	layer:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.5,H:0.5}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0),Y1:ptr(0),X2:ptr(10),Y2:ptr(0)},
+	},Nets:&nets}
+	rules:=Rules{Name:"test",NetClassAssignments:map[string]string{"PWR":"HIGH_CURRENT"},NetClasses:map[string]NetClassRule{
+		"HIGH_CURRENT":{DesignCurrentA:10,CopperThicknessUM:35,MaxTempRiseC:10,CurrentSizingModel:"IPC-2221"},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},rules)
+	for _,f:=range report.Findings { if f.Rule=="PCB-IPC2221-MIN-TRACK-WIDTH" { if f.RequiredMM<7.0 { t.Fatalf("derived width too small: %+v",f) }; return } }
+	t.Fatalf("expected IPC-2221 current width finding: %+v",report.Findings)
+}
