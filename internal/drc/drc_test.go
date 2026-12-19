@@ -788,3 +788,12 @@ func TestRunUsesNetClassBoardEdgeRequirementForNegativePlane(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-COPPER-TO-BOARD-EDGE" { if f.RequiredMM!=0.5 || math.Abs(f.ActualMM-0.25)>0.03 { t.Fatalf("unexpected class board-edge requirement: %+v",f) }; return } }
 	t.Fatalf("expected negative plane class board-edge finding: %+v",report.Findings)
 }
+
+func TestRunWarnsWhenIPC2221SizingExceedsPublishedRange(t *testing.T) {
+	nets:=[]odb.Net{{ID:0,Name:"PWR",PrimitiveIdxs:[]int{0},Explicit:true}}
+	layer:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.5,H:0.5}},Features:[]odb.OdbFeature{{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0),Y1:ptr(0),X2:ptr(10),Y2:ptr(0)}},Nets:&nets}
+	rules:=Rules{Name:"test",NetClassAssignments:map[string]string{"PWR":"HIGH_CURRENT"},NetClasses:map[string]NetClassRule{"HIGH_CURRENT":{DesignCurrentA:40,CopperThicknessUM:35,MaxTempRiseC:10,CurrentSizingModel:"IPC-2221"}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},rules)
+	for _,f:=range report.Findings { if f.Rule=="PCB-CURRENT-SIZING-OUT-OF-RANGE" { return } }
+	t.Fatalf("expected IPC-2221 range warning: %+v",report.Findings)
+}
