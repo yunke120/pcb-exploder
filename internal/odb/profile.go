@@ -77,7 +77,8 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 			currentType = typ
 		case "OS":
 			if current == nil || len(fields) < 3 { complete = false; continue }
-			x, okX := jsParseFloat(fields[1]); y, okY := jsParseFloat(fields[2])
+			x, errX := strconv.ParseFloat(fields[1], 64); y, errY := strconv.ParseFloat(fields[2], 64)
+			okX, okY := errX == nil, errY == nil
 			if !okX || !okY { complete = false; continue }
 			current = append(current, []float64{x*unitFactor, y*unitFactor})
 		case "OC":
