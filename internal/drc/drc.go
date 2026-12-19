@@ -194,12 +194,25 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		for _, netRule := range rules.NetRules { maxTrackWidth = math.Max(maxTrackWidth, netRule.MinTrackWidthMM) }
 		for _, classRule := range rules.NetClasses { maxTrackWidth = math.Max(maxTrackWidth, classRule.MinTrackWidthMM) }
 		unknownSizingLayerWarned:=false
+		outOfRangeSizingWarned:=map[string]bool{}
 		for _,p:=range prims {
 			if p.kind!="line" && p.kind!="arc" { continue }
-			_,classRule:=netClassFor(p.net,rules)
-			if strings.EqualFold(classRule.CurrentSizingModel,"IPC-2221") && layer.Meta.Kind!="topCopper" && layer.Meta.Kind!="bottomCopper" && layer.Meta.Kind!="innerCopper" && !unknownSizingLayerWarned {
-				report.Findings=append(report.Findings,Finding{ID:"DRC-IPC2221-LAYER-KIND-"+layer.Name,Severity:"warning",Rule:"PCB-CURRENT-SIZING-LAYER-UNKNOWN",Layer:layer.Name,Message:"IPC-2221 载流模型无法识别该层是外层还是内层，未推导载流线宽"})
-				unknownSizingLayerWarned=true
+			className,classRule:=netClassFor(p.net,rules)
+			if strings.EqualFold(classRule.CurrentSizingModel,"IPC-2221") {
+				external:=layer.Meta.Kind=="topCopper" || layer.Meta.Kind=="bottomCopper"
+				knownLayer:=external || layer.Meta.Kind=="innerCopper"
+				if !knownLayer && !unknownSizingLayerWarned {
+					report.Findings=append(report.Findings,Finding{ID:"DRC-IPC2221-LAYER-KIND-"+layer.Name,Severity:"warning",Rule:"PCB-CURRENT-SIZING-LAYER-UNKNOWN",Layer:layer.Name,Message:"IPC-2221 载流模型无法识别该层是外层还是内层，未推导载流线宽"})
+					unknownSizingLayerWarned=true
+				} else if knownLayer && !outOfRangeSizingWarned[className] {
+					derived,ok:=ipc2221MinimumTrackWidth(classRule.DesignCurrentA,classRule.CopperThicknessUM,classRule.MaxTempRiseC,external)
+					maxCurrent:=17.5
+					if external { maxCurrent=35 }
+					if ok && (classRule.DesignCurrentA>maxCurrent || classRule.MaxTempRiseC>100 || derived>10) {
+						report.Findings=append(report.Findings,Finding{ID:"DRC-IPC2221-OUT-OF-RANGE-"+className+"-"+layer.Name,Severity:"warning",Rule:"PCB-CURRENT-SIZING-OUT-OF-RANGE",Layer:layer.Name,NetClassA:className,Message:fmt.Sprintf("IPC-2221 线宽估算超出参考计算器适用范围（外层 35 A/内层 17.5 A、温升 100 °C、线宽 10 mm）；当前电流 %.2f A、估算线宽 %.3f mm",classRule.DesignCurrentA,derived)})
+					}
+					outOfRangeSizingWarned[className]=true
+				}
 			}
 			required,_:=trackWidthRequirement(p.net,&layer,rules)
 			maxTrackWidth=math.Max(maxTrackWidth,required)
