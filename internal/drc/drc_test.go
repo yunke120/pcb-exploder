@@ -140,7 +140,7 @@ func TestRunWarnsForCopperGeometryNotCoveredByClearanceEngine(t *testing.T) {
 		Features: []odb.OdbFeature{
 			{Kind: "pad", Symbol: 1, Polarity: "P", X: ptr(1), Y: ptr(1)},
 			{Kind: "arc", Symbol: 2, Polarity: "P", X1: ptr(0), Y1: ptr(0), X2: ptr(1), Y2: ptr(1), Cx: ptr(0), Cy: ptr(1)},
-			{Kind: "surface", Polarity: "P", Poly: [][]float64{{0, 0}, {1, 0}, {1, 1}}},
+			{Kind: "surface", Polarity: "P", Poly: [][]float64{{0, 0}, {1, 0}}},
 		},
 		Nets: &nets,
 	}
@@ -218,6 +218,97 @@ func TestDonutPadHoleIsNotTreatedAsCopper(t *testing.T) {
 		if f.Rule == "PCB-MIN-COPPER-CLEARANCE" {
 			t.Fatalf("pad located entirely inside donut hole must not be treated as overlapping copper: %+v", f)
 		}
+	}
+}
+
+
+func TestSurfaceClearanceAgainstTrack(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "GND", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "HV", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "TOP",
+		Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.1, H: 0.1}},
+		Features: []odb.OdbFeature{
+			{Kind: "surface", Polarity: "P", Poly: [][]float64{{0, 0}, {2, 0}, {2, 1}, {0, 1}}},
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0.2), Y1: ptr(1.08), X2: ptr(1.8), Y2: ptr(1.08)},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test", MinClearanceMM: 0.1})
+	for _, f := range report.Findings {
+		if f.Rule == "PCB-MIN-COPPER-CLEARANCE" && f.NetA == "GND" && f.NetB == "HV" {
+			if math.Abs(f.ActualMM-0.03) > 1e-6 { t.Fatalf("expected 0.03 mm edge clearance, got %.6f", f.ActualMM) }
+			return
+		}
+		if f.Rule == "DRC-GEOMETRY-UNSUPPORTED" { t.Fatalf("valid surface should be supported: %+v", f) }
+	}
+	t.Fatalf("expected surface-to-track clearance violation, got %+v", report.Findings)
+}
+
+func TestSurfaceHoleDoesNotCountAsCopper(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "GND", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "SIGNAL", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "TOP",
+		Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.1, H: 0.1}},
+		Features: []odb.OdbFeature{
+			{Kind: "surface", Polarity: "P", Poly: [][]float64{{0, 0}, {4, 0}, {4, 4}, {0, 4}},
+				Holes: [][][]float64{{{1, 1}, {3, 1}, {3, 3}, {1, 3}}}},
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(1.5), Y1: ptr(2), X2: ptr(2.5), Y2: ptr(2)},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test", MinClearanceMM: 0.1})
+	for _, f := range report.Findings {
+		if f.Rule == "PCB-MIN-COPPER-CLEARANCE" { t.Fatalf("track fully inside copper void must not overlap surface copper: %+v", f) }
+		if f.Rule == "DRC-GEOMETRY-UNSUPPORTED" { t.Fatalf("valid surface should be supported: %+v", f) }
+	}
+}
+
+func TestSurfaceToSurfaceClearance(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "VIN", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "GND", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "L2",
+		Features: []odb.OdbFeature{
+			{Kind: "surface", Polarity: "P", Poly: [][]float64{{0, 0}, {1, 0}, {1, 1}, {0, 1}}},
+			{Kind: "surface", Polarity: "P", Poly: [][]float64{{1.08, 0}, {2.08, 0}, {2.08, 1}, {1.08, 1}}},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test", MinClearanceMM: 0.1})
+	for _, f := range report.Findings {
+		if f.Rule == "PCB-MIN-COPPER-CLEARANCE" {
+			if math.Abs(f.ActualMM-0.08) > 1e-6 { t.Fatalf("expected 0.08 mm surface gap, got %.6f", f.ActualMM) }
+			return
+		}
+	}
+	t.Fatalf("expected surface-to-surface clearance violation, got %+v", report.Findings)
+}
+
+func TestSurfaceVoidDoesNotCreateFalseSurfaceOverlap(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "GND", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "ISLAND", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "L3",
+		Features: []odb.OdbFeature{
+			{Kind: "surface", Polarity: "P", Poly: [][]float64{{0, 0}, {4, 0}, {4, 4}, {0, 4}},
+				Holes: [][][]float64{{{1, 1}, {3, 1}, {3, 3}, {1, 3}}}},
+			{Kind: "surface", Polarity: "P", Poly: [][]float64{{1.5, 1.5}, {2.5, 1.5}, {2.5, 2.5}, {1.5, 2.5}}},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test", MinClearanceMM: 0.1})
+	for _, f := range report.Findings {
+		if f.Rule == "PCB-MIN-COPPER-CLEARANCE" { t.Fatalf("copper island entirely inside another surface's hole must not overlap: %+v", f) }
 	}
 }
 

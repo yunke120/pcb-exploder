@@ -208,7 +208,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	if !trackRuleEnabled { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm 或 netRules（单位 mm）") }
 	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
-	report.Notes = append(report.Notes, "间距检查仅对已支持几何执行；每个未纳入检查的正极性铜图元会生成 DRC-GEOMETRY-UNSUPPORTED 警告。负极性铜图元的反向合成与铺铜热焊盘/避让重建尚未实现。")
+	report.Notes = append(report.Notes, "间距检查仅对已支持几何执行；每个未纳入检查的正极性铜图元会生成 DRC-GEOMETRY-UNSUPPORTED 警告。正极性铺铜面外轮廓及内孔已纳入几何间距检查；负极性铜图元的反向合成、热焊盘/避让重建尚未实现。")
 	report.Notes = append(report.Notes, "线宽检查当前覆盖直线和圆弧走线；载流能力、温升、压降、爬电距离和电气间隙尚未自动判定。网络类别中的电压、电流、铜厚、温升及绝缘参数仅作为规则输入元数据。")
 	// Configuration findings are appended after geometry checks; rebuild ordering and totals.
 	sort.Slice(report.Findings, func(i, j int) bool {
@@ -258,6 +258,30 @@ func maximumClearanceRequirement(rules Rules) float64 {
 	return maximum
 }
 
+
+ // surfaceCopperContours converts an ODB++ positive-polarity surface into board-space
+ // contours. The first ring is copper's outer boundary; following rings are voids.
+ // ODB++ surfaces are already stored in board coordinates by the parser.
+ func surfaceCopperContours(f odb.OdbFeature) [][][2]float64 {
+	convert := func(points [][]float64) [][2]float64 {
+		if len(points) < 3 { return nil }
+		out := make([][2]float64, 0, len(points))
+		for _, point := range points {
+			if len(point) < 2 || math.IsNaN(point[0]) || math.IsNaN(point[1]) ||
+				math.IsInf(point[0], 0) || math.IsInf(point[1], 0) { return nil }
+			out = append(out, [2]float64{point[0], point[1]})
+		}
+		return out
+	}
+	outer := convert(f.Poly)
+	if len(outer) < 3 { return nil }
+	contours := [][][2]float64{outer}
+	for _, hole := range f.Holes {
+		if ring := convert(hole); len(ring) >= 3 { contours = append(contours, ring) }
+	}
+	return contours
+ }
+
 func buildPrimitives(layer *odb.OdbLayer) []primitive {
 	netByIndex := map[int]string{}
 	if layer.Nets != nil {
@@ -270,6 +294,13 @@ func buildPrimitives(layer *odb.OdbLayer) []primitive {
 	out := make([]primitive, 0, len(layer.Features))
 	for i, f := range layer.Features {
 		if f.Polarity == "N" { continue }
+		if f.Kind == "surface" {
+			contours := surfaceCopperContours(f)
+			if len(contours) > 0 {
+				out = append(out, primitive{index: i, net: netByIndex[i], kind: "surface", contours: contours})
+			}
+			continue
+		}
 		s, ok := layer.Symbols[f.Symbol]
 		if !ok { continue }
 		r := math.Min(s.W, s.H)/2
@@ -372,7 +403,7 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 		case "arc":
 			if _, ok := layer.Symbols[f.Symbol]; !ok { reason = "圆弧走线引用了缺失的符号定义" } else if len(odb.FeatureArcPolyline(&f, layer.Symbols)) < 2 { reason = "圆弧参数无效，无法生成走线轮廓" }
 		case "surface":
-			reason = "铺铜面及其内孔尚未纳入间距几何计算"
+			if len(surfaceCopperContours(f)) == 0 { reason = "铺铜面外轮廓无效或缺少有效坐标" }
 		default:
 			reason = "未知铜图元类型 " + f.Kind
 		}
@@ -432,8 +463,10 @@ func polygonPolygonDistance(a,b [][][2]float64) (float64,float64,float64) {
 			d,x,y:=segmentPairDistance(p,q,r,z); if d<best { best,bx,by=d,x,y }
 		} }
 	} }
-	for _,poly:=range a { for _,p:=range poly { if polygonContains(b,p[0],p[1]) { return 0,p[0],p[1] } } }
-	for _,poly:=range b { for _,p:=range poly { if polygonContains(a,p[0],p[1]) { return 0,p[0],p[1] } } }
+	// Only outer-ring vertices are used for containment. Hole-ring vertices must not
+	// create a false overlap when another copper island sits entirely inside a void.
+	if len(a) > 0 { for _, p := range a[0] { if polygonContains(b,p[0],p[1]) { return 0,p[0],p[1] } } }
+	if len(b) > 0 { for _, p := range b[0] { if polygonContains(a,p[0],p[1]) { return 0,p[0],p[1] } } }
 	return best,bx,by
 }
 func polygonSegmentDistance(contours [][][2]float64, ax,ay,bx,by,radius float64) (float64,float64,float64) {
