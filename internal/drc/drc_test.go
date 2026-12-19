@@ -352,3 +352,58 @@ func TestArcCopperClearanceAndWidthAreChecked(t *testing.T) {
 	}
 	if !arcWidth || !clearance { t.Fatalf("expected arc width and clearance findings, got %+v", report.Findings) }
 }
+
+
+func TestNegativePolarityLayerSkipsCopperGeometryChecks(t *testing.T) {
+	nets := []odb.Net{{ID: 1, Name: "BAD", Explicit: false, Conflict: true, ConflictNetNames: []string{"VIN", "GND"}, PrimitiveIdxs: []int{0}}}
+	layer := odb.OdbLayer{
+		Name: "NEG_CU", Polarity: "NEGATIVE",
+		Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.05, H: 0.05}},
+		Features: []odb.OdbFeature{
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0), X2: ptr(1), Y2: ptr(0)},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{
+		Name: "test", CheckNetConflicts: true, MinTrackWidthMM: 0.2, MinClearanceMM: 0.2,
+	})
+	if report.Summary.Errors != 0 {
+		t.Fatalf("negative-polarity layer must not emit geometry/net findings based on incomplete image semantics: %+v", report.Findings)
+	}
+	if report.Summary.Warnings != 1 || report.Findings[0].Rule != "DRC-GEOMETRY-UNSUPPORTED" {
+		t.Fatalf("expected one explicit negative-layer coverage warning, got %+v", report)
+	}
+}
+
+func TestNegativePolarityFeatureDisablesLayerGeometryChecks(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "VIN", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "GND", Explicit: true, PrimitiveIdxs: []int{1, 2}},
+	}
+	layer := odb.OdbLayer{
+		Name: "TOP", Polarity: "POSITIVE",
+		Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.05, H: 0.05}},
+		Features: []odb.OdbFeature{
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0), X2: ptr(1), Y2: ptr(0)},
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0.08), X2: ptr(1), Y2: ptr(0.08)},
+			{Kind: "surface", Polarity: "N", Poly: [][]float64{{0.2, -0.2}, {0.8, -0.2}, {0.8, 0.2}, {0.2, 0.2}}},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{
+		Name: "test", MinTrackWidthMM: 0.2, MinClearanceMM: 0.2,
+	})
+	if report.Summary.Errors != 0 {
+		t.Fatalf("layer containing negative features must not emit potentially misleading geometry findings: %+v", report.Findings)
+	}
+	if report.Summary.Warnings < 2 {
+		t.Fatalf("expected per-feature and layer-level negative-polarity warnings, got %+v", report.Findings)
+	}
+	var layerWarning bool
+	for _, finding := range report.Findings {
+		if finding.Rule != "DRC-GEOMETRY-UNSUPPORTED" { t.Fatalf("unexpected finding: %+v", finding) }
+		if finding.Message == "本层包含负极性图元；在完成与正极性铜图形的布尔差集重建前，本层不执行网名冲突、线宽和间距判定，避免将被挖除的区域误判为实际铜箔" { layerWarning = true }
+	}
+	if !layerWarning { t.Fatalf("missing layer-level negative-feature warning: %+v", report.Findings) }
+}
+

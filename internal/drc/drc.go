@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 
 	"pcb-exploder/internal/odb"
 )
@@ -100,6 +101,33 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		}
 	}
 	for _, layer := range design.Layers {
+		// Layer polarity changes the meaning of every feature. Until the layer image
+		// (including its background) is reconstructed, running ordinary copper DRC
+		// on a negative layer would produce untrustworthy geometry results.
+		if strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") {
+			report.Findings = append(report.Findings, Finding{
+				ID: "DRC-GEOMETRY-UNSUPPORTED-LAYER-" + layer.Name,
+				Severity: "warning", Rule: "DRC-GEOMETRY-UNSUPPORTED", Layer: layer.Name,
+				Message: "该铜层在 ODB++ matrix 中标记为 NEGATIVE；当前尚未重建负极性层图像及背景铜区域，因此本层不执行网名冲突、线宽和间距判定",
+			})
+			continue
+		}
+		negativeFeature := false
+		for _, feature := range layer.Features {
+			if strings.EqualFold(strings.TrimSpace(feature.Polarity), "N") {
+				negativeFeature = true
+				break
+			}
+		}
+		if negativeFeature {
+			report.Findings = append(report.Findings, unsupportedGeometryFindings(&layer)...)
+			report.Findings = append(report.Findings, Finding{
+				ID: "DRC-GEOMETRY-UNSUPPORTED-NEGATIVE-FEATURES-" + layer.Name,
+				Severity: "warning", Rule: "DRC-GEOMETRY-UNSUPPORTED", Layer: layer.Name,
+				Message: "本层包含负极性图元；在完成与正极性铜图形的布尔差集重建前，本层不执行网名冲突、线宽和间距判定，避免将被挖除的区域误判为实际铜箔",
+			})
+			continue
+		}
 		if rules.CheckNetConflicts && layer.Nets != nil {
 			for _, n := range *layer.Nets {
 				if n.Conflict {
