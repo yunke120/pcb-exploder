@@ -105,10 +105,11 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 					continue
 				}
 				prims:=buildPrimitives(layer)
+				unassignedSeen:=false
 				for _,p:=range prims {
 					if typ=="plated" {
 						if matchedPads[strings.ToLower(layer.Name)][p.index] { continue }
-						if p.net=="" { continue }
+						if p.net=="" { unassignedSeen=true; continue }
 						if holeNets[p.net] { continue }
 					}
 				d,x,y:=pointToPrimitiveCopperDistance(*hole.X,*hole.Y,drillDia/2,p)
