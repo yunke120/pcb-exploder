@@ -129,12 +129,12 @@ const otherPanel = usePersistentOpen('others', false)
           <span
             v-if="i.odb?.netAssignmentSource"
             class="tag"
-            :title="i.odb.netAssignmentSource === 'eda-fid' ? '网络归属来自 EDA data FID 显式映射' : '网络归属来自 netlist seed 几何推断'"
+            :title="i.odb.netAssignmentSource === 'eda-fid' ? '网络归属来自 EDA data FID 显式映射' : i.odb.netAssignmentSource === 'eda-pln-fid-l' ? '负极性背景铜通过 PLN FID L 与几何包含关系映射网络；未归属区域需查看 DRC 覆盖警告' : '网络归属来自 netlist seed 几何推断'"
           >{{ i.odb.netAssignmentSource === 'eda-fid' ? 'EDA FID' : i.odb.netAssignmentSource === 'eda-pln-fid-l' ? 'PLN FID' : 'Seed 推断' }}</span>
           <span
             v-if="i.odb?.polarity === 'NEGATIVE'"
             class="tag"
-            :title="i.odb.copperGeometryError || (i.odb.copperGeometryReconstructed ? '铜区已重建，网络归属仍待实现' : '负极性铜区尚未重建')"
+            :title="i.odb.copperGeometryError || (i.odb.copperGeometryReconstructed ? (i.odb.netAssignmentSource === 'eda-pln-fid-l' ? '铜区已重建；部分连通区域通过 PLN FID L 赋网，未归属区域见 DRC 覆盖警告' : '铜区已重建，但尚无可用 PLN FID L 网络映射') : '负极性铜区尚未重建')"
           >{{ i.odb.copperGeometryReconstructed ? '负极性铜区' : '未重建' }}</span>
         </label>
         <div v-if="shownLayers.length === 0" class="empty">没有匹配的图层</div>
