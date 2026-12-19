@@ -229,6 +229,13 @@ func parseFeatures(text string) parsedFeatures {
 					continue
 				}
 				if strings.HasPrefix(l2, "OE") {
+					if cur == nil {
+						geometryIncomplete = true
+					} else if len(cur) < 4 || math.Hypot(cur[0][0]-cur[len(cur)-1][0], cur[0][1]-cur[len(cur)-1][1]) > 0.001 {
+						// ODB++ requires an explicit closing endpoint equal to OB.
+						// Do not silently close malformed contours in the DRC geometry model.
+						geometryIncomplete = true
+					}
 					cur = nil
 					i++
 					continue

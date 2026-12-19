@@ -11,6 +11,7 @@ OB 0 0 I
 OC 1 0 0.5 0 Y
 OS 1 1
 OS 0 1
+OS 0 0
 OE
 OB 0.2 0.2 H
 OS 0.8 0.2
@@ -45,4 +46,16 @@ func TestFlattenSurfaceArcRejectsInvalidRadius(t *testing.T) {
 	if _, ok := flattenSurfaceArc(1, 0, 0, 2, 0, 0, false); ok {
 		t.Fatal("arc with inconsistent start/end radii must be rejected")
 	}
+}
+
+func TestParseSurfaceRejectsOpenContour(t *testing.T) {
+	parsed := parseFeatures(`S P 0
+OB 0 0 I
+OS 1 0
+OS 1 1
+OS 0 1
+OE
+SE`)
+	if len(parsed.features) != 1 { t.Fatalf("expected surface to be retained with warning metadata, got %d", len(parsed.features)) }
+	if !parsed.features[0].GeometryIncomplete { t.Fatal("open contour must be marked incomplete") }
 }
