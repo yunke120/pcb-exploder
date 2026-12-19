@@ -1,6 +1,7 @@
 package odb
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"strconv"
@@ -58,6 +59,8 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 	var current [][]float64
 	currentType := ""
 	seenSurface, complete := false, true
+	reason := ""
+	markIncomplete := func(why string) { complete = false; if reason == "" { reason = why } }
 	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(strings.SplitN(raw, ";", 2)[0])
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(strings.ToUpper(line), "UNITS=") { continue }
@@ -65,46 +68,47 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 		if len(fields) == 0 { continue }
 		switch strings.ToUpper(fields[0]) {
 		case "S":
-			if seenSurface { complete = false }
+			if seenSurface { markIncomplete("multiple S records") }
 			seenSurface = true
 		case "OB":
-			if !seenSurface || current != nil || len(fields) < 4 { complete = false; continue }
+			if !seenSurface || current != nil || len(fields) < 4 { markIncomplete("invalid OB start"); continue }
 			x, errX := strconv.ParseFloat(fields[1], 64); y, errY := strconv.ParseFloat(fields[2], 64)
 			okX, okY := errX == nil, errY == nil
 			typ := strings.ToUpper(fields[3])
-			if !okX || !okY || (typ != "I" && typ != "H") { complete = false; continue }
+			if !okX || !okY || (typ != "I" && typ != "H") { markIncomplete("invalid OB coordinates/type"); continue }
 			current = [][]float64{{x*unitFactor, y*unitFactor}}
 			currentType = typ
 		case "OS":
-			if current == nil || len(fields) < 3 { complete = false; continue }
+			if current == nil || len(fields) < 3 { markIncomplete("OS without OB or missing coordinates"); continue }
 			x, errX := strconv.ParseFloat(fields[1], 64); y, errY := strconv.ParseFloat(fields[2], 64)
 			okX, okY := errX == nil, errY == nil
-			if !okX || !okY { complete = false; continue }
+			if !okX || !okY { markIncomplete("invalid OS coordinates"); continue }
 			current = append(current, []float64{x*unitFactor, y*unitFactor})
 		case "OC":
-			if current == nil || len(fields) < 6 { complete = false; continue }
+			if current == nil || len(fields) < 6 { markIncomplete("OC without OB or missing fields"); continue }
 			vals := make([]float64, 4)
 			valid := true
 			for i := 0; i < 4; i++ { v, err := strconv.ParseFloat(fields[i+1], 64); if err != nil { valid = false; break }; vals[i] = v*unitFactor }
-			if !valid { complete = false; continue }
+			if !valid { markIncomplete("invalid OC numeric fields"); continue }
 			start := current[len(current)-1]
 			arc, ok := flattenSurfaceArc(start[0], start[1], vals[0], vals[1], vals[2], vals[3], strings.EqualFold(fields[5], "Y"))
-			if !ok { complete = false; continue }
+			if !ok { markIncomplete("invalid OC arc geometry"); continue }
 			current = append(current, arc...)
 		case "OE":
-			if current == nil { complete = false; continue }
-			if len(current) < 4 { complete = false }
-			if len(current) >= 2 && math.Hypot(current[0][0]-current[len(current)-1][0], current[0][1]-current[len(current)-1][1]) > 0.001 { complete = false }
+			if current == nil { markIncomplete("OE without OB"); continue }
+			if len(current) < 4 { markIncomplete("contour has fewer than three edges") }
+			if len(current) >= 2 && math.Hypot(current[0][0]-current[len(current)-1][0], current[0][1]-current[len(current)-1][1]) > 0.001 { markIncomplete("contour endpoint is not closed") }
 			contours = append(contours, OdbContour{Type: currentType, Points: current})
 			current, currentType = nil, ""
 		case "SE":
-			if current != nil { complete = false }
+			if current != nil { markIncomplete("SE reached before OE") }
 		}
 	}
-	if current != nil { complete = false }
+	if current != nil { markIncomplete("profile ended with open contour") }
 	islands, holes := 0, 0
-	for _, c := range contours { if c.Type == "I" { islands++ } else if c.Type == "H" { holes++ } else { complete = false } }
-	if !seenSurface || islands != 1 || len(contours) != islands+holes { complete = false }
+	for _, c := range contours { if c.Type == "I" { islands++ } else if c.Type == "H" { holes++ } else { markIncomplete("unknown contour type") } }
+	if !seenSurface || islands < 1 || len(contours) != islands+holes { markIncomplete("profile must contain at least one island and valid holes") }
 	if len(contours) == 0 { return nil, false }
+	if !complete { fmt.Printf("PROFILE_CONTOUR_DEBUG: %s; islands=%d holes=%d contours=%d\\n", reason, islands, holes, len(contours)) }
 	return contours, complete
 }
