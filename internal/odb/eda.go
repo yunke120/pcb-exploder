@@ -146,3 +146,50 @@ func isEDARecord(token string) bool {
 	}
 	return strings.HasPrefix(token, "@") || strings.HasPrefix(token, "&") || strings.HasPrefix(strings.ToUpper(token), "UNITS=")
 }
+
+
+// ComputeEDANets builds explicit per-feature net assignments from EDA FID records.
+// It returns ok=false when the EDA table is incomplete or feature indexes do not
+// cover every positive-polarity copper feature; callers should then use the
+// existing geometric/netlist seed reconstruction rather than mixing sources.
+func ComputeEDANets(layer *OdbLayer, data *EDAData) ([]Net, bool) {
+	if layer == nil || data == nil { return nil, false }
+	assignments := data.FeatureAssignments(layer.Name, "C")
+	if len(assignments) == 0 { return nil, false }
+	byNet := map[int]map[int]bool{}
+	featureNets := map[int]map[int]bool{}
+	for featureIndex, refs := range assignments {
+		if featureIndex < 0 || featureIndex >= len(layer.Features) { return nil, false }
+		if layer.Features[featureIndex].Polarity == "N" { continue }
+		for _, ref := range refs {
+			if ref.NetIndex < 0 || ref.NetIndex >= len(data.Nets) { return nil, false }
+			if byNet[ref.NetIndex] == nil { byNet[ref.NetIndex] = map[int]bool{} }
+			byNet[ref.NetIndex][featureIndex] = true
+			if featureNets[featureIndex] == nil { featureNets[featureIndex] = map[int]bool{} }
+			featureNets[featureIndex][ref.NetIndex] = true
+		}
+	}
+	for i, feature := range layer.Features {
+		if feature.Polarity != "N" && len(featureNets[i]) == 0 { return nil, false }
+	}
+	nets := make([]Net, 0)
+	for _, sourceNet := range data.Nets {
+		indices := byNet[sourceNet.Index]
+		if len(indices) == 0 { continue }
+		idxs := make([]int, 0, len(indices))
+		for idx := range indices { idxs = append(idxs, idx) }
+		sort.Ints(idxs)
+		conflictNames := map[string]bool{}
+		for _, fi := range idxs {
+			for other := range featureNets[fi] {
+				if other != sourceNet.Index && other >= 0 && other < len(data.Nets) { conflictNames[data.Nets[other].Name] = true }
+			}
+		}
+		conflicts := make([]string, 0, len(conflictNames))
+		for name := range conflictNames { conflicts = append(conflicts, name) }
+		sort.Strings(conflicts)
+		nets = append(nets, Net{ID: len(nets), Name: sourceNet.Name, PrimitiveIdxs: idxs, Explicit: true, Conflict: len(conflicts)>0, ConflictNetNames: conflicts})
+	}
+	if len(nets) == 0 { return nil, false }
+	return nets, true
+}

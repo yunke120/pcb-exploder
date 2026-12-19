@@ -100,6 +100,7 @@ type OdbLayer struct {
 	CopperGeometryReconstructed bool `json:"copperGeometryReconstructed,omitempty"`
 	CopperGeometryApproximate bool `json:"copperGeometryApproximate,omitempty"`
 	CopperGeometryError string `json:"copperGeometryError,omitempty"`
+	NetAssignmentSource string `json:"netAssignmentSource,omitempty"`
 }
 
 // OdbDesign 顶层解析结果，对应 odb.ts OdbDesign。

@@ -162,8 +162,14 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 		}
 		// 铜层重建网络（种子点直接绑定网名）
 		if (meta.Kind == "topCopper" || meta.Kind == "bottomCopper" || meta.Kind == "innerCopper") && !strings.EqualFold(strings.TrimSpace(ml.Polarity), "NEGATIVE") {
-			nets := ComputeOdbNets(&layer, &netlist)
-			layer.Nets = &nets
+			if nets, ok := ComputeEDANets(&layer, edaData); ok {
+				layer.Nets = &nets
+				layer.NetAssignmentSource = "eda-fid"
+			} else {
+				nets := ComputeOdbNets(&layer, &netlist)
+				layer.Nets = &nets
+				layer.NetAssignmentSource = "netlist-seed"
+			}
 		}
 		layers = append(layers, layer)
 	}
