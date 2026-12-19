@@ -124,7 +124,7 @@ function formatMm(v: number): string {
       </ul>
       <div v-if="widthComputed && widthResults.length === 0" class="empty">该网络未找到所在铜层</div>
       <div v-else-if="widthComputed" class="hint">
-        已在 3D 图中用黄色准星标出各层最小铜宽位置（隐藏图层不显示标记）。
+        已在 3D 图中用黄色准星标出各层最小铜尺寸位置（隐藏图层不显示标记）。
       </div>
       <div v-if="!widthComputed" class="hint">
         点击后逐层统计走线/圆弧宽度与焊盘最小尺寸，并在图中标记各类最小值位置。注意：焊盘尺寸不等同于走线宽度；铺铜局部缩颈暂不参与。

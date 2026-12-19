@@ -111,9 +111,8 @@ function roundedRectPolygon(
 /**
  * 图元 → 铜形状。
  *
- * 圆弧采用弦段胶囊的保守近似：每段按最大弓高 0.0001 mm 自适应细分，
- * 并将胶囊半径增加该弓高。这样近似只会略微低估净距（最多约 0.0001 mm），
- * 避免固定 24 段导致大半径/长圆弧的误差不可控。
+ * 圆弧采用弦段胶囊的保守近似：目标弓高误差为 0.0001 mm，最多细分 8192 段；
+ * 胶囊半径按实际弓高增加，即使触及段数上限也不会因弦线偏离而缩小铜区。
  */
 function pushOdbFeature(out: SpShape[], f: OdbFeature, syms: Record<number, OdbSymbol>) {
   const sym = syms[f.symbol]
