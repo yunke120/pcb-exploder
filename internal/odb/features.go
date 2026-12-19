@@ -98,7 +98,7 @@ func parseFeatures(text string) parsedFeatures {
 		code := strings.ToUpper(parts[0])
 		featureSourceIndex := -1
 		switch code {
-		case "P", "L", "A", "S", "T", "TO":
+		case "P", "L", "A", "S", "T", "B":
 			featureSourceIndex = sourceFeatureIndex
 			sourceFeatureIndex++
 		}
