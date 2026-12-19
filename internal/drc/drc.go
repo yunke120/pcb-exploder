@@ -209,6 +209,16 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
 	report.Notes = append(report.Notes, "第一阶段间距几何仅覆盖圆形/环形焊盘与直线走线；矩形/椭圆/旋转焊盘、圆弧及铺铜多边形尚未纳入完整几何判定。")
 	report.Notes = append(report.Notes, "线宽检查当前覆盖直线走线；载流能力、温升、压降、爬电距离和电气间隙尚未自动判定。网络类别中的电压、电流、铜厚、温升及绝缘参数仅作为规则输入元数据。")
+	// Configuration findings are appended after geometry checks; rebuild ordering and totals.
+	sort.Slice(report.Findings, func(i, j int) bool {
+		if report.Findings[i].Severity != report.Findings[j].Severity { return severityRank(report.Findings[i].Severity) < severityRank(report.Findings[j].Severity) }
+		if report.Findings[i].Layer != report.Findings[j].Layer { return report.Findings[i].Layer < report.Findings[j].Layer }
+		return report.Findings[i].ID < report.Findings[j].ID
+	})
+	report.Summary = Summary{}
+	for _, finding := range report.Findings {
+		switch finding.Severity { case "error": report.Summary.Errors++; case "warning": report.Summary.Warnings++; default: report.Summary.Info++ }
+	}
 	return report
 }
 
