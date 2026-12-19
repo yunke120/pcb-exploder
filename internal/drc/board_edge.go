@@ -100,17 +100,25 @@ func primitiveCopperInteriorPoints(p primitive, layer *odb.OdbLayer) [][2]float6
 	if p.kind=="surface" && p.index>=0 && p.index<len(layer.Features) {
 		f:=layer.Features[p.index]
 		out:=make([][2]float64,0)
+		appendRingSamples:=func(ring [][2]float64) {
+			for i,point:=range ring {
+				out=append(out,point)
+				next:=ring[(i+1)%len(ring)]
+				out=append(out,[2]float64{(point[0]+next[0])/2,(point[1]+next[1])/2})
+			}
+			if point,ok:=contourInteriorPoint(ring); ok { out=append(out,point) }
+		}
 		if len(f.Contours)>0 {
 			for _,c:=range f.Contours {
 				if c.Type!="I" { continue }
 				ring:=make([][2]float64,0,len(c.Points))
 				for _,pt:=range c.Points { if len(pt)>=2 { ring=append(ring,[2]float64{pt[0],pt[1]}) } }
-				if point,ok:=contourInteriorPoint(ring); ok { out=append(out,point) }
+				if len(ring)>=3 { appendRingSamples(ring) }
 			}
 		} else if len(f.Poly)>0 {
 			ring:=make([][2]float64,0,len(f.Poly))
 			for _,pt:=range f.Poly { if len(pt)>=2 { ring=append(ring,[2]float64{pt[0],pt[1]}) } }
-			if point,ok:=contourInteriorPoint(ring); ok { out=append(out,point) }
+			if len(ring)>=3 { appendRingSamples(ring) }
 		}
 		return out
 	}
