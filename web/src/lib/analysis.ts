@@ -1,7 +1,7 @@
 // 铜分析：单网络最小铜宽统计 + 孤立铜检测。
 //
 // 最小铜尺寸：走线/圆弧返回线宽，焊盘返回最小外形尺寸；铺铜局部缩颈暂不分析。
-// 孤立铜：逐层网络重建后未关联到明确网名的合成铜分组（net.explicit=false）。
+// 孤立铜：逐层网络重建后未关联到明确网名、且未被标记为网名冲突的合成铜分组。
 
 import type { LayerItem } from './appTypes'
 import type { Net } from './nets'
@@ -128,7 +128,8 @@ export interface IsolatedCopperResult {
 }
 
 /**
- * 检查各铜层是否存在未关联网名的合成铜分组（explicit=false）。
+ * 检查各铜层是否存在未关联网名的合成铜分组（explicit=false 且 conflict=false）。
+ * 网名冲突是独立的电气告警，不能误报为孤立铜。
  * 这不是跨层物理孤岛的最终判定；当前结果仅代表解析器逐层重建后的未命名分组。
  * 结果包含每层需高亮的图元索引；铜层以外（无 nets）自动跳过。
  */
@@ -138,7 +139,7 @@ export function findIsolatedCopper(items: LayerItem[]): IsolatedCopperResult {
   let featureCount = 0
   for (const item of items) {
     if (!item.odb || !item.nets || item.nets.length === 0) continue
-    const isoNets = item.nets.filter((n) => !n.explicit)
+    const isoNets = item.nets.filter((n) => !n.explicit && !n.conflict)
     if (isoNets.length === 0) continue
     const idxSet = new Set<number>()
     for (const n of isoNets) for (const i of n.primitiveIdxs) idxSet.add(i)
