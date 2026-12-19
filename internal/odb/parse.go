@@ -170,8 +170,16 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 	for i := range layers {
 		layer := &layers[i]
 		if !isMatrixCopper(layer.Type) || !strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") { continue }
-		if !hasProfile || len(profileContours) == 0 || profileGeometryIncomplete {
-			layer.CopperGeometryError = "缺少完整的 step profile 轮廓，无法确定负极性层背景铜边界"
+		if !hasProfile {
+			layer.CopperGeometryError = "未找到 step profile 文件，无法确定负极性层背景铜边界"
+			continue
+		}
+		if len(profileContours) == 0 {
+			layer.CopperGeometryError = "step profile 未解析出有效闭合轮廓"
+			continue
+		}
+		if profileGeometryIncomplete {
+			layer.CopperGeometryError = "step profile 轮廓不完整或包含不支持的结构"
 			continue
 		}
 		region, err := ReconstructCopperRegion(*layer, profileContours)

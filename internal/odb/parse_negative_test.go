@@ -30,6 +30,8 @@ NET GND
 SNT PLN S C 0
 FID L 1 0
 `
+	parsedProfile, profileComplete := parseProfileContours(profile)
+	if !profileComplete || len(parsedProfile) == 0 { t.Fatalf("test profile itself is incomplete: %+v", parsedProfile) }
 	design, err := Parse([]FileEntry{
 		{Path:"job/matrix/matrix",Bytes:[]byte(matrix)},
 		{Path:"job/steps/pcb/profile",Bytes:[]byte(profile)},
@@ -39,7 +41,7 @@ FID L 1 0
 	if err != nil { t.Fatal(err) }
 	if len(design.Layers)!=1 { t.Fatalf("expected one layer, got %d",len(design.Layers)) }
 	layer:=design.Layers[0]
-	if !layer.CopperGeometryReconstructed { t.Fatalf("negative copper geometry was not reconstructed: %s",layer.CopperGeometryError) }
+	if !layer.CopperGeometryReconstructed { t.Fatalf("negative copper geometry was not reconstructed: %s (profile=%+v incomplete=%v)",layer.CopperGeometryError,design.ProfileContours,design.ProfileGeometryIncomplete) }
 	if layer.Nets != nil { t.Fatal("negative-layer laminate features must not be treated as copper nets") }
 	if design.EDAData==nil || len(design.EDAData.Nets)!=1 || design.EDAData.Nets[0].Subnets[0].Features[0].Type!="L" { t.Fatalf("EDA data references were not retained: %+v",design.EDAData) }
 	if len(layer.CopperContours)<2 { t.Fatalf("expected board outline plus a clearance hole, got %+v",layer.CopperContours) }
