@@ -686,3 +686,14 @@ func TestRunSkipsDrillPairsWithNonOverlappingZSpans(t *testing.T) {
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{top,bottom,drillA,drillB}},Rules{Name:"test",MinDrillToDrillClearanceMM:0.5})
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-DRILL-CLEARANCE" { t.Fatalf("non-overlapping blind holes must not be compared: %+v",f) } }
 }
+
+func TestRunWarnsWhenDrillSlotsAreNotCovered(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"drill",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,DrillType:"nonplated",X1:ptr(4),Y1:ptr(5),X2:ptr(6),Y2:ptr(5)},
+	}}
+	top:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,top}},Rules{Name:"test",MinDrillToCopperClearanceMM:0.2,MinDrillToDrillClearanceMM:0.2})
+	for _,f:=range report.Findings { if f.Rule=="PCB-DRILL-SLOT-UNSUPPORTED" { return } }
+	t.Fatalf("expected slot coverage warning: %+v",report.Findings)
+}

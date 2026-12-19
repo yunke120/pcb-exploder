@@ -38,7 +38,9 @@ func drillDrillFindings(design *odb.OdbDesign,rules Rules) []Finding {
 		}
 		spanSet:=map[string]bool{}
 		for _,cl:=range span { spanSet[strings.ToLower(cl.layer.Name)]=true }
+		unsupportedSlotCount:=0
 		for i,hole:=range layer.Features {
+			if hole.Kind=="line" || hole.Kind=="arc" { unsupportedSlotCount++; continue }
 			if hole.Kind!="pad" || hole.X==nil || hole.Y==nil { continue }
 			if normalizeDrillType(hole.DrillType)=="" {
 				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-DRILL-TYPE-%s-%d",layer.Name,i),Severity:"warning",Rule:"PCB-DRILL-TYPE-UNSUPPORTED",Layer:layer.Name,X:*hole.X,Y:*hole.Y,Message:"钻孔工具类型未知，跳过孔到孔间距检查"})
@@ -47,6 +49,9 @@ func drillDrillFindings(design *odb.OdbDesign,rules Rules) []Finding {
 			dia,valid:=symbolDiameter(layer.Symbols,hole.Symbol)
 			if !valid { continue }
 			holes=append(holes,drillHoleRecord{layer:layer.Name,index:i,x:*hole.X,y:*hole.Y,diameter:dia,span:spanSet})
+		}
+		if unsupportedSlotCount>0 {
+			findings=append(findings,Finding{ID:"DRC-DRILL-DRILL-SLOTS-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-SLOT-UNSUPPORTED",Layer:layer.Name,Message:fmt.Sprintf("%d 条线槽/弧槽钻孔未参与孔到孔间距检查",unsupportedSlotCount)})
 		}
 	}
 	for i:=0;i<len(holes);i++ {
