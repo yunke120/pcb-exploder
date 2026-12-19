@@ -103,7 +103,9 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 	if hasProfile {
 		profileText = decodeText(profileEntry.Bytes)
 		if vb, ok := parseProfile(profileText); ok { profile = &vb }
-		profileContours, profileGeometryIncomplete = parseProfileContours(profileText)
+		var profileComplete bool
+		profileContours, profileComplete = parseProfileContours(profileText)
+		profileGeometryIncomplete = !profileComplete
 	}
 
 	var edaData *EDAData
@@ -180,7 +182,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			continue
 		}
 		if profileGeometryIncomplete {
-			layer.CopperGeometryError = fmt.Sprintf("step profile 轮廓不完整或包含不支持的结构（path=%s, bytes=%d）", profileEntry.Path, len(profileText))
+			layer.CopperGeometryError = "step profile 轮廓不完整或包含不支持的结构"
 			continue
 		}
 		region, err := ReconstructCopperRegion(*layer, profileContours)
