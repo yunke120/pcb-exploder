@@ -14,6 +14,14 @@ import (
 // (P laminate feature) or one copper component (N island feature).
 func AssignNegativeCopperNets(layer *OdbLayer,data *EDAData) []string {
 	if layer==nil || data==nil || !isNegativeLayer(*layer) { return nil }
+	layer.NetAssignmentSource=""
+	for i:=range layer.CopperComponents {
+		component:=&layer.CopperComponents[i]
+		component.NetName=""
+		component.NetNames=nil
+		component.NetConflict=false
+		component.NetAssignmentSource=""
+	}
 	assignments:=data.PlaneFeatureAssignments(layer.Name)
 	if len(assignments)==0 {
 		return []string{fmt.Sprintf("negative layer %s has no PLN FID L references; background copper net ownership remains unresolved",layer.Name)}
@@ -81,6 +89,7 @@ func AssignNegativeCopperNets(layer *OdbLayer,data *EDAData) []string {
 			component.NetAssignmentSource="eda-pln-fid-l"
 			assigned++
 		} else if len(component.NetNames)>1 {
+			component.NetName=""
 			component.NetConflict=true
 			component.NetAssignmentSource="eda-pln-fid-l"
 			assigned++
