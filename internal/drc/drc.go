@@ -110,13 +110,15 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				}
 			}
 		}
-		if rules.MinClearanceMM > 0 {
+		maxClearance := rules.MinClearanceMM
+		for _, netRule := range rules.NetRules { maxClearance = math.Max(maxClearance, netRule.MinClearanceMM) }
+		if maxClearance > 0 {
 			for i := 0; i < len(prims); i++ {
 				for j := i+1; j < len(prims); j++ {
 					a, b := prims[i], prims[j]
 					aMaxX := math.Max(a.x1, a.x2) + a.r
 					bMinX := math.Min(b.x1, b.x2) - b.r
-					if bMinX > aMaxX+rules.MinClearanceMM { break }
+					if bMinX > aMaxX+maxClearance { break }
 					if a.net == "" || b.net == "" || a.net == b.net { continue }
 					aMinY, aMaxY := math.Min(a.y1, a.y2)-a.r, math.Max(a.y1, a.y2)+a.r
 					bMinY, bMaxY := math.Min(b.y1, b.y2)-b.r, math.Max(b.y1, b.y2)+b.r
