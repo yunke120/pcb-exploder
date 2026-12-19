@@ -510,3 +510,14 @@ func TestRunWarnsWhenBoardProfileUnavailableForEdgeRule(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-BOARD-EDGE-CHECK-UNAVAILABLE" { found=true } }
 	if !found { t.Fatalf("expected profile coverage warning: %+v",report.Findings) }
 }
+
+func TestRunChecksCopperToBoardCutoutEdge(t *testing.T) {
+	nets:=[]odb.Net{{ID:0,Name:"HV_BUS",PrimitiveIdxs:[]int{0},Explicit:true}}
+	layer:=odb.OdbLayer{Name:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.5,H:0.5}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(3.5),Y:ptr(5)},
+	},Nets:&nets}
+	profile:=[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I"),boardEdgeTestSquare(4,4,6,6,"H")}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:profile},Rules{Name:"test",MinCopperToBoardEdgeMM:0.5})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-COPPER-TO-BOARD-EDGE" { if math.Abs(f.ActualMM-0.25)>0.03 { t.Fatalf("unexpected cutout edge distance: %+v",f) }; return } }
+	t.Fatalf("expected clearance to the internal profile cutout to be checked: %+v",report.Findings)
+}

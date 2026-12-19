@@ -114,9 +114,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		}
 	}
 	for _, layer := range design.Layers {
-		// Layer polarity changes the meaning of every feature. Until the layer image
-		// (including its background) is reconstructed, running ordinary copper DRC
-		// on a negative layer would produce untrustworthy geometry results.
+		// Negative-layer copper geometry is reconstructed for visualization and
+		// board-edge checks, but net ownership of its background copper is not yet
+		// reliable enough for net-based clearance or short-circuit conclusions.
 		if strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") {
 			if boardEdgeEnabled && boardProfileReady && layer.CopperGeometryReconstructed {
 				report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer, design.ProfileContours, rules)...)
@@ -127,7 +127,12 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				rule = "DRC-GEOMETRY-UNSUPPORTED-NET-ATTRIBUTION"
 				message = "负极性铜区已按 step profile 与图元 P/N 极性完成布尔重建"
 				if layer.CopperGeometryApproximate { message += "（包含圆弧/焊盘/线段的多边形离散近似）" }
-				message += "；虽然已解析 EDA NET/SNT/FID 关联，但尚未将 PLN 子网与负极性背景铜连通区域建立可靠映射，因此本层暂不执行网名冲突、线宽和异网间距判定"
+				if design.EDAData != nil {
+					message += "；已解析 EDA NET/SNT/FID 关联"
+				} else {
+					message += "；未找到 EDA data 网络关联文件"
+				}
+				message += "，但尚未将 PLN 子网与负极性背景铜连通区域建立可靠映射，因此本层暂不执行网名冲突、线宽和异网间距判定"
 			} else if layer.CopperGeometryError != "" {
 				message += layer.CopperGeometryError
 			} else {

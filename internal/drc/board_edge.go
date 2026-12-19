@@ -131,7 +131,7 @@ func contourSetBoundaryDistance(a,b [][][2]float64) (float64,float64,float64) {
 			if d<best { best,bx,by=d,x,y }
 		} }
 	} }
-	if math.IsInf(best,1) { return 0,0,0 }
+	if math.IsInf(best,1) { return math.Inf(1),0,0 }
 	return best,bx,by
 }
 
