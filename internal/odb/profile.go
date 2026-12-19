@@ -9,30 +9,35 @@ import (
 // parseProfile 对应 odb.ts 的 parseProfile（odb.ts:429）。
 // 解析 OS/OB 轮廓点 → 只取包围盒（非真实轮廓形状）。
 func parseProfile(text string) (ViewBox, bool) {
+	if contours, complete := parseProfileContours(text); complete && len(contours) > 0 {
+		var pts [][]float64
+		for _, contour := range contours { pts = append(pts, contour.Points...) }
+		return profileBounds(pts)
+	}
+	// Legacy fallback for profile files without an explicit UNITS record. This
+	// preserves the previous view-box behavior, but such data is never used for
+	// negative-layer reconstruction because its unit scale is ambiguous.
 	var pts [][]float64
 	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
 		if strings.HasPrefix(line, "OS") || strings.HasPrefix(line, "OB") {
 			p := strings.Fields(line)
-			if len(p) >= 3 {
-				pts = append(pts, []float64{pf(p[1]) * inchToMm, pf(p[2]) * inchToMm})
-			}
+			if len(p) >= 3 { pts = append(pts, []float64{pf(p[1]) * inchToMm, pf(p[2]) * inchToMm}) }
 		}
 	}
-	if len(pts) < 3 {
-		return ViewBox{}, false
+	return profileBounds(pts)
+}
+
+func profileBounds(pts [][]float64) (ViewBox, bool) {
+	if len(pts) < 3 { return ViewBox{}, false }
+	minX,minY,maxX,maxY:=math.Inf(1),math.Inf(1),math.Inf(-1),math.Inf(-1)
+	for _,pt:=range pts {
+		if len(pt)<2 || math.IsNaN(pt[0]) || math.IsNaN(pt[1]) { continue }
+		minX=math.Min(minX,pt[0]); minY=math.Min(minY,pt[1])
+		maxX=math.Max(maxX,pt[0]); maxY=math.Max(maxY,pt[1])
 	}
-	minX := math.Inf(1)
-	minY := math.Inf(1)
-	maxX := math.Inf(-1)
-	maxY := math.Inf(-1)
-	for _, pt := range pts {
-		minX = math.Min(minX, pt[0])
-		minY = math.Min(minY, pt[1])
-		maxX = math.Max(maxX, pt[0])
-		maxY = math.Max(maxY, pt[1])
-	}
-	return ViewBox{MinX: minX, MinY: minY, W: maxX - minX, H: maxY - minY}, true
+	if math.IsInf(minX,0) || math.IsInf(minY,0) { return ViewBox{},false }
+	return ViewBox{MinX:minX,MinY:minY,W:maxX-minX,H:maxY-minY},true
 }
 
 
@@ -65,7 +70,7 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 		if len(fields) == 0 { continue }
 		switch strings.ToUpper(fields[0]) {
 		case "S":
-			if seenSurface { complete = false }
+			if current != nil { complete = false }
 			seenSurface = true
 		case "OB":
 			if !seenSurface || current != nil || len(fields) < 4 { complete = false; continue }
@@ -104,7 +109,7 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 	if current != nil { complete = false }
 	islands, holes := 0, 0
 	for _, c := range contours { if c.Type == "I" { islands++ } else if c.Type == "H" { holes++ } else { complete = false } }
-	if !seenSurface || islands != 1 || len(contours) != islands+holes { complete = false }
+	if !seenSurface || islands < 1 || len(contours) != islands+holes { complete = false }
 	if len(contours) == 0 { return nil, false }
 	return contours, complete
 }

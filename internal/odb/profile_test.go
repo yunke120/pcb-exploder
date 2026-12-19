@@ -64,3 +64,40 @@ OE
 SE`
 	if _, complete := parseProfileContours(openContour); complete { t.Fatal("open contour must be marked incomplete") }
 }
+
+func TestParseProfileContoursSupportsMultipleSurfaceIslands(t *testing.T) {
+	input:=`UNITS=MM
+S P 0
+OB 0 0 I
+OS 4 0
+OS 4 4
+OS 0 4
+OS 0 0
+OE
+S P 0
+OB 6 0 I
+OS 10 0
+OS 10 4
+OS 6 4
+OS 6 0
+OE
+SE`
+	contours,complete:=parseProfileContours(input)
+	if !complete || len(contours)!=2 { t.Fatalf("multiple profile surfaces should be retained: complete=%v contours=%+v",complete,contours) }
+	if _,err:=contoursToGeom(contours);err!=nil { t.Fatalf("multiple profile islands should form valid region geometry: %v",err) }
+}
+
+func TestParseProfileViewBoxIncludesArcExtentsAndMMUnits(t *testing.T) {
+	input:=`UNITS=MM
+S P 0
+OB 0 0 I
+OC 10 0 5 0 Y
+OS 0 0
+OE
+SE`
+	vb,ok:=parseProfile(input)
+	if !ok { t.Fatal("expected valid profile view box") }
+	if math.Abs(vb.W-10)>0.02 || math.Abs(vb.H-5)>0.02 || math.Abs(vb.MinY+5)>0.02 {
+		t.Fatalf("profile view box omitted arc extent or MM units: %+v",vb)
+	}
+}
