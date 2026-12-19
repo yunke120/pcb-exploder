@@ -88,11 +88,13 @@ func solderMaskSliverFindings(design *odb.OdbDesign,rules Rules) []Finding {
 	findings:=make([]Finding,0)
 	maskKinds:=map[string]bool{}
 	for i:=range design.Layers { if design.Layers[i].Meta.Kind=="topSolderMask" || design.Layers[i].Meta.Kind=="bottomSolderMask" { maskKinds[design.Layers[i].Meta.Kind]=true } }
-	for i:=range design.Layers {
-		copper:=design.Layers[i]
-		maskKind:=""
-		if copper.Meta.Kind=="topCopper" { maskKind="topSolderMask" } else if copper.Meta.Kind=="bottomCopper" { maskKind="bottomSolderMask" }
-		if maskKind!="" && !maskKinds[maskKind] { findings=append(findings,Finding{ID:"DRC-SOLDER-MASK-SLIVER-MISSING-"+copper.Name,Severity:"warning",Rule:"PCB-SOLDER-MASK-LAYER-MISSING",Layer:copper.Name,Message:"已启用阻焊桥宽度规则，但未找到对应面的阻焊层"}) }
+	if !solderMaskExpansionRulesEnabled(rules) {
+		for i:=range design.Layers {
+			copper:=design.Layers[i]
+			maskKind:=""
+			if copper.Meta.Kind=="topCopper" { maskKind="topSolderMask" } else if copper.Meta.Kind=="bottomCopper" { maskKind="bottomSolderMask" }
+			if maskKind!="" && !maskKinds[maskKind] { findings=append(findings,Finding{ID:"DRC-SOLDER-MASK-SLIVER-MISSING-"+copper.Name,Severity:"warning",Rule:"PCB-SOLDER-MASK-LAYER-MISSING",Layer:copper.Name,Message:"已启用阻焊桥宽度规则，但未找到对应面的阻焊层"}) }
+		}
 	}
 	for i:=range design.Layers {
 		mask:=&design.Layers[i]
