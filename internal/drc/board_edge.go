@@ -13,6 +13,11 @@ func boardEdgeRulesEnabled(rules Rules) bool {
 	return false
 }
 
+func boardEdgeRequirement(netName string,rules Rules) float64 {
+	_,classRule:=netClassFor(netName,rules)
+	return math.Max(rules.MinCopperToBoardEdgeMM,classRule.MinBoardEdgeClearanceMM)
+}
+
 func boardEdgeRequirement(net string, rules Rules) float64 {
 	required := rules.MinCopperToBoardEdgeMM
 	if className := netClassName(net, rules); className != "" {
@@ -55,11 +60,12 @@ func positiveLayerBoardEdgeFindings(layer *odb.OdbLayer, prims []primitive, prof
 }
 
 func negativeLayerBoardEdgeFindings(layer *odb.OdbLayer, profile []odb.OdbContour, rules Rules) []Finding {
-	required:=rules.MinCopperToBoardEdgeMM
-	if required<=0 { return nil }
+	if !boardEdgeRulesEnabled(rules) { return nil }
 	profileGeometry:=profileRings(profile)
 	findings:=make([]Finding,0)
 	for _,component:=range layer.CopperComponents {
+		required:=boardEdgeRequirement(component.NetName,rules)
+		if required<=0 { continue }
 		contours:=make([][][2]float64,0,len(component.Contours))
 		for _,c:=range component.Contours {
 			ring:=make([][2]float64,0,len(c.Points))
