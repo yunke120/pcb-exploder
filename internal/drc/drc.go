@@ -330,12 +330,14 @@ func clearanceRequirement(netA, netB string, rules Rules) float64 {
 
 
 func clearanceRuleName(netA,netB string,rules Rules) string {
-	_,a:=netClassFor(netA,rules); _,b:=netClassFor(netB,rules)
+	classA,ruleA:=netClassFor(netA,rules)
+	classB,ruleB:=netClassFor(netB,rules)
 	base:=math.Max(rules.MinClearanceMM,math.Max(rules.NetRules[netA].MinClearanceMM,rules.NetRules[netB].MinClearanceMM))
-	base=math.Max(base,math.Max(a.MinCopperClearanceMM,b.MinCopperClearanceMM))
-	ca,cb:=netClassFor(netA,rules)
-	if ca!="" && cb!="" { base=math.Max(base,math.Max(rules.ClearanceMatrix[ca][cb],rules.ClearanceMatrix[cb][ca])) }
-	electrical:=math.Max(a.MinElectricalClearanceMM,b.MinElectricalClearanceMM)
+	base=math.Max(base,math.Max(ruleA.MinCopperClearanceMM,ruleB.MinCopperClearanceMM))
+	if classA!="" && classB!="" {
+		base=math.Max(base,math.Max(rules.ClearanceMatrix[classA][classB],rules.ClearanceMatrix[classB][classA]))
+	}
+	electrical:=math.Max(ruleA.MinElectricalClearanceMM,ruleB.MinElectricalClearanceMM)
 	if electrical>base { return "PCB-MIN-ELECTRICAL-CLEARANCE" }
 	return "PCB-MIN-COPPER-CLEARANCE"
 }
