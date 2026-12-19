@@ -230,9 +230,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 					if d+1e-9 < required {
 						report.Findings = append(report.Findings, Finding{
 							ID: fmt.Sprintf("DRC-CLEARANCE-%s-%d-%d", layer.Name, a.index, b.index),
-							Severity: "error", Rule: "PCB-MIN-COPPER-CLEARANCE", Layer: layer.Name,
+							Severity: "error", Rule: clearanceRuleName(a.net,b.net,rules), Layer: layer.Name,
 							NetA: a.net, NetB: b.net, NetClassA: netClassName(a.net, rules), NetClassB: netClassName(b.net, rules),
-							Message: fmt.Sprintf("异网铜间距 %.4f mm 小于规则要求 %.4f mm", d, required),
+							Message: clearanceFindingMessage(a.net,b.net,d,required,rules),
 							X: x, Y: y, ActualMM: d, RequiredMM: required,
 						})
 					}
@@ -320,6 +320,7 @@ func clearanceRequirement(netA, netB string, rules Rules) float64 {
 	classB, ruleB := netClassFor(netB, rules)
 	required := math.Max(rules.MinClearanceMM, math.Max(rules.NetRules[netA].MinClearanceMM, rules.NetRules[netB].MinClearanceMM))
 	required = math.Max(required, math.Max(ruleA.MinCopperClearanceMM, ruleB.MinCopperClearanceMM))
+	required = math.Max(required, math.Max(ruleA.MinElectricalClearanceMM, ruleB.MinElectricalClearanceMM))
 	if classA != "" && classB != "" {
 		required = math.Max(required, rules.ClearanceMatrix[classA][classB])
 		required = math.Max(required, rules.ClearanceMatrix[classB][classA])
@@ -327,10 +328,29 @@ func clearanceRequirement(netA, netB string, rules Rules) float64 {
 	return required
 }
 
+
+func clearanceRuleName(netA,netB string,rules Rules) string {
+	_,a:=netClassFor(netA,rules); _,b:=netClassFor(netB,rules)
+	base:=math.Max(rules.MinClearanceMM,math.Max(rules.NetRules[netA].MinClearanceMM,rules.NetRules[netB].MinClearanceMM))
+	base=math.Max(base,math.Max(a.MinCopperClearanceMM,b.MinCopperClearanceMM))
+	ca,cb:=netClassFor(netA,rules)
+	if ca!="" && cb!="" { base=math.Max(base,math.Max(rules.ClearanceMatrix[ca][cb],rules.ClearanceMatrix[cb][ca])) }
+	electrical:=math.Max(a.MinElectricalClearanceMM,b.MinElectricalClearanceMM)
+	if electrical>base { return "PCB-MIN-ELECTRICAL-CLEARANCE" }
+	return "PCB-MIN-COPPER-CLEARANCE"
+}
+
+func clearanceFindingMessage(netA,netB string,actual,required float64,rules Rules) string {
+	if clearanceRuleName(netA,netB,rules)=="PCB-MIN-ELECTRICAL-CLEARANCE" {
+		return fmt.Sprintf("异网铜间电气间隙 %.4f mm 小于配置要求 %.4f mm",actual,required)
+	}
+	return fmt.Sprintf("异网铜间距 %.4f mm 小于规则要求 %.4f mm",actual,required)
+}
+
 func maximumClearanceRequirement(rules Rules) float64 {
 	maximum := rules.MinClearanceMM
 	for _, netRule := range rules.NetRules { maximum = math.Max(maximum, netRule.MinClearanceMM) }
-	for _, classRule := range rules.NetClasses { maximum = math.Max(maximum, classRule.MinCopperClearanceMM) }
+	for _, classRule := range rules.NetClasses { maximum = math.Max(maximum, classRule.MinCopperClearanceMM); maximum = math.Max(maximum, classRule.MinElectricalClearanceMM) }
 	for _, row := range rules.ClearanceMatrix {
 		for _, value := range row { maximum = math.Max(maximum, value) }
 	}
