@@ -59,7 +59,7 @@ func ReconstructCopperRegion(layer OdbLayer, boardProfile []OdbContour) (CopperR
 	}
 	contours, err := geomToContours(image)
 	if err != nil { return CopperRegion{}, err }
-	return CopperRegion{Contours: contours, Approximate: true}, nil
+	return CopperRegion{Contours: contours, Approximate: approximate}, nil
 }
 
 func isNegativeLayer(layer OdbLayer) bool {
@@ -108,7 +108,7 @@ func featureRegionGeom(f OdbFeature, symbols map[int]OdbSymbol) (polygol.Geom, b
 	case "line", "arc":
 		sym, ok := symbols[f.Symbol]
 		if !ok { return nil, false, fmt.Errorf("trace symbol %d is missing", f.Symbol) }
-		width := sym.W
+		width := math.Min(sym.W, sym.H)
 		if sym.D != nil { width = *sym.D }
 		if width <= 0 || math.IsNaN(width) || math.IsInf(width, 0) { return nil, false, fmt.Errorf("invalid trace width") }
 		var path [][2]float64
