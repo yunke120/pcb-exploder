@@ -768,11 +768,7 @@ func TestRunChecksPlatedDrillAgainstPLNAssignedNegativePlane(t *testing.T) {
 }
 
 func TestRunUsesEDAFIDHoleAssignmentForPlatedDrillNet(t *testing.T) {
-	data,err:=odb.ParseEDAData(`LYR drill top plane
-NET GND
-SNT VIA
-FID H 0 0`)
-	if err!=nil { t.Fatal(err) }
+	data:=&odb.EDAData{LayerNames:[]string{"drill","top","plane"},Nets:[]odb.EDANet{{Index:0,Name:"GND",Subnets:[]odb.EDASubnet{{Type:"VIA",Features:[]odb.EDAFeatureRef{{Type:"H",LayerIndex:0,LayerName:"drill",FeatureIndex:0}}}}}}}
 	rowTop,rowPlane:=1,2
 	drill:=odb.OdbLayer{Name:"drill",Type:"DRILL",StartName:"top",EndName:"plane",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{{SourceIndex:0,Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(5)}}}
 	top:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&rowTop}
