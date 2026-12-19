@@ -20,6 +20,7 @@ type Rules struct {
 	MinAnnularRingMM float64 `json:"minAnnularRingMm,omitempty"`
 	MinDrillToCopperClearanceMM float64 `json:"minDrillToCopperClearanceMm,omitempty"`
 	MinSolderMaskExpansionMM float64 `json:"minSolderMaskExpansionMm,omitempty"`
+	MinDrillToDrillClearanceMM float64 `json:"minDrillToDrillClearanceMm,omitempty"`
 	MinSolderMaskSliverMM float64 `json:"minSolderMaskSliverMm,omitempty"`
 	MinSilkToMaskClearanceMM float64 `json:"minSilkToMaskClearanceMm,omitempty"`
 	NetRules             map[string]NetRule `json:"netRules,omitempty"`
@@ -106,6 +107,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	if rules.MinAnnularRingMM > 0 || rules.MinDrillToCopperClearanceMM > 0 {
 		report.Findings = append(report.Findings, drillFindings(design, rules)...)
+	}
+	if rules.MinDrillToDrillClearanceMM>0 {
+		report.Findings = append(report.Findings, drillDrillFindings(design,rules)...)
 	}
 	if solderMaskRulesEnabled(rules) {
 		report.Findings = append(report.Findings, solderMaskFindings(design, rules)...)
