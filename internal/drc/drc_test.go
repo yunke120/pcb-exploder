@@ -665,3 +665,24 @@ func TestRunEnforcesConfiguredNetClassElectricalClearance(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-ELECTRICAL-CLEARANCE" { if f.RequiredMM!=1.2 { t.Fatalf("electrical clearance requirement not applied: %+v",f) }; return } }
 	t.Fatalf("expected configured electrical clearance finding: %+v",report.Findings)
 }
+
+func TestRunChecksDrillToDrillClearanceAcrossOverlappingSpans(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	top:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&rowTop}
+	bottom:=odb.OdbLayer{Name:"bottom",Type:"SIGNAL",Row:&rowBottom}
+	drillA:=odb.OdbLayer{Name:"pth_a",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(5)}}}
+	drillB:=odb.OdbLayer{Name:"pth_b",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,DrillType:"nonplated",X:ptr(6),Y:ptr(5)}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{top,bottom,drillA,drillB}},Rules{Name:"test",MinDrillToDrillClearanceMM:0.5})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-DRILL-CLEARANCE" { if math.Abs(f.ActualMM-0.4)>1e-9 { t.Fatalf("unexpected hole-to-hole gap: %+v",f) }; return } }
+	t.Fatalf("expected drill-to-drill clearance finding: %+v",report.Findings)
+}
+
+func TestRunSkipsDrillPairsWithNonOverlappingZSpans(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	top:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&rowTop}
+	bottom:=odb.OdbLayer{Name:"bottom",Type:"SIGNAL",Row:&rowBottom}
+	drillA:=odb.OdbLayer{Name:"blind_top",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(5)}}}
+	drillB:=odb.OdbLayer{Name:"blind_bottom",Type:"DRILL",StartName:"bottom",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5.5),Y:ptr(5)}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{top,bottom,drillA,drillB}},Rules{Name:"test",MinDrillToDrillClearanceMM:0.5})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-DRILL-CLEARANCE" { t.Fatalf("non-overlapping blind holes must not be compared: %+v",f) } }
+}
