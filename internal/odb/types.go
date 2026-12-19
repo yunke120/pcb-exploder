@@ -39,6 +39,7 @@ type OdbContour struct {
 
 // OdbFeature 图元，对应 odb.ts OdbFeature。坐标均为 mm。
 type OdbFeature struct {
+	SourceIndex int `json:"-"` // zero-based feature record index in the original features file
 	Kind     string        `json:"kind"` // pad|line|arc|surface
 	Symbol   int           `json:"symbol"`
 	Polarity string        `json:"polarity"` // P|N

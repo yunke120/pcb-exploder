@@ -61,6 +61,7 @@ func parseFeatures(text string) parsedFeatures {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	n := len(lines)
 	i := 0
+	sourceFeatureIndex := 0
 	for i < n {
 		line := strings.TrimSpace(lines[i])
 		if line == "" {
@@ -93,7 +94,13 @@ func parseFeatures(text string) parsedFeatures {
 		parts := strings.Fields(strings.TrimSpace(segments[0]))
 		if len(parts) == 0 { i++; continue }
 		attrs := parseFeatureAttributes(segments, attrNames, attrTexts)
-		code := parts[0]
+		code := strings.ToUpper(parts[0])
+		featureSourceIndex := -1
+		switch code {
+		case "P", "L", "A", "S", "T":
+			featureSourceIndex = sourceFeatureIndex
+			sourceFeatureIndex++
+		}
 		if code == "P" && len(parts) >= 5 {
 			x := pf(parts[1]) * inchToMm
 			y := pf(parts[2]) * inchToMm
@@ -105,7 +112,7 @@ func parseFeatures(text string) parsedFeatures {
 			var orientationParts []string
 			if len(parts) > 6 { orientationParts = parts[6:] }
 			rotation, mirror := parsePadOrientation(orientationParts)
-			f := OdbFeature{Kind: "pad", Symbol: symIdx, Polarity: pol, X: f64(x), Y: f64(y), Rotation: rotation, Mirror: mirror, Attributes: attrs}
+			f := OdbFeature{SourceIndex: featureSourceIndex, Kind: "pad", Symbol: symIdx, Polarity: pol, X: f64(x), Y: f64(y), Rotation: rotation, Mirror: mirror, Attributes: attrs}
 			if len(parts) > 5 { f.DCode = piIdx(parts[5]) }
 			if v, ok := attrs[".drill"]; ok { f.DrillType = drillOptionName(v) }
 			features = append(features, f)
@@ -127,7 +134,7 @@ func parseFeatures(text string) parsedFeatures {
 			if parts[6] == "N" {
 				pol = "N"
 			}
-			f := OdbFeature{Kind: "line", Symbol: piIdx(parts[5]), Polarity: pol, X1: f64(x1), Y1: f64(y1), X2: f64(x2), Y2: f64(y2), Attributes: attrs}
+			f := OdbFeature{SourceIndex: featureSourceIndex, Kind: "line", Symbol: piIdx(parts[5]), Polarity: pol, X1: f64(x1), Y1: f64(y1), X2: f64(x2), Y2: f64(y2), Attributes: attrs}
 			if len(parts) > 7 { f.DCode = piIdx(parts[7]) }
 			features = append(features, f)
 			sy, has := symbols[piIdx(parts[5])]
@@ -151,7 +158,7 @@ func parseFeatures(text string) parsedFeatures {
 			if parts[8] == "N" {
 				pol = "N"
 			}
-			f := OdbFeature{Kind: "arc", Symbol: piIdx(parts[7]), Polarity: pol, X1: f64(x1), Y1: f64(y1), X2: f64(x2), Y2: f64(y2), Cx: f64(cx), Cy: f64(cy), Attributes: attrs}
+			f := OdbFeature{SourceIndex: featureSourceIndex, Kind: "arc", Symbol: piIdx(parts[7]), Polarity: pol, X1: f64(x1), Y1: f64(y1), X2: f64(x2), Y2: f64(y2), Cx: f64(cx), Cy: f64(cy), Attributes: attrs}
 			if len(parts) > 9 { f.DCode = piIdx(parts[9]); if len(parts) > 10 { f.ArcCW = strings.EqualFold(parts[10], "Y") } }
 			features = append(features, f)
 			sy, has := symbols[piIdx(parts[7])]
@@ -255,7 +262,7 @@ func parseFeatures(text string) parsedFeatures {
 				validContours = append(validContours, contour)
 			}
 			if len(validContours) > 0 {
-				f := OdbFeature{Kind: "surface", Symbol: 0, Polarity: pol, Contours: validContours, GeometryIncomplete: geometryIncomplete}
+				f := OdbFeature{SourceIndex: featureSourceIndex, Kind: "surface", Symbol: 0, Polarity: pol, Contours: validContours, GeometryIncomplete: geometryIncomplete}
 				// 保留旧 Poly/Holes 字段供旧版前端兼容；完整 DRC 几何使用 Contours。
 				for _, contour := range validContours {
 					if contour.Type == "I" && len(f.Poly) == 0 { f.Poly = contour.Points }

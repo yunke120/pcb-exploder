@@ -159,19 +159,25 @@ func ComputeEDANets(layer *OdbLayer, data *EDAData) ([]Net, bool) {
 	if len(assignments) == 0 { return nil, false }
 	byNet := map[int]map[int]bool{}
 	featureNets := map[int]map[int]bool{}
-	for featureIndex, refs := range assignments {
-		if featureIndex < 0 || featureIndex >= len(layer.Features) { return nil, false }
+	sourceToFeature := map[int]int{}
+	for i, feature := range layer.Features {
+		if _, exists := sourceToFeature[feature.SourceIndex]; exists { return nil, false }
+		sourceToFeature[feature.SourceIndex] = i
+	}
+	for sourceIndex, refs := range assignments {
+		featureIndex, exists := sourceToFeature[sourceIndex]
+		if !exists { return nil, false }
 		if layer.Features[featureIndex].Polarity == "N" { continue }
 		for _, ref := range refs {
 			if ref.NetIndex < 0 || ref.NetIndex >= len(data.Nets) { return nil, false }
 			if byNet[ref.NetIndex] == nil { byNet[ref.NetIndex] = map[int]bool{} }
 			byNet[ref.NetIndex][featureIndex] = true
-			if featureNets[featureIndex] == nil { featureNets[featureIndex] = map[int]bool{} }
-			featureNets[featureIndex][ref.NetIndex] = true
+			if featureNets[sourceIndex] == nil { featureNets[sourceIndex] = map[int]bool{} }
+			featureNets[sourceIndex][ref.NetIndex] = true
 		}
 	}
-	for i, feature := range layer.Features {
-		if feature.Polarity != "N" && len(featureNets[i]) == 0 { return nil, false }
+	for _, feature := range layer.Features {
+		if feature.Polarity != "N" && len(featureNets[feature.SourceIndex]) == 0 { return nil, false }
 	}
 	nets := make([]Net, 0)
 	for _, sourceNet := range data.Nets {
