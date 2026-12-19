@@ -168,7 +168,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		}
 		prims := buildPrimitives(&layer)
 		report.Findings = append(report.Findings, unsupportedGeometryFindings(&layer)...)
-		if boardEdgeEnabled && boardProfileReady {
+		if boardEdgeEnabled && boardProfileReady && layer.Nets != nil {
 			report.Findings = append(report.Findings, positiveLayerBoardEdgeFindings(&layer, prims, design.ProfileContours, rules)...)
 		}
 		// Sort by copper bounding-box min-X to prune distant clearance candidates.

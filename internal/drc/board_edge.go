@@ -3,7 +3,6 @@ package drc
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"pcb-exploder/internal/odb"
 )
@@ -136,4 +135,3 @@ func contourSetBoundaryDistance(a,b [][][2]float64) (float64,float64,float64) {
 	return best,bx,by
 }
 
-var _ = strings.EqualFold

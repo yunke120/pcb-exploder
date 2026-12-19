@@ -475,7 +475,7 @@ func boardEdgeTestSquare(x1,y1,x2,y2 float64, typ string) odb.OdbContour {
 func TestRunChecksCopperToOuterBoardEdge(t *testing.T) {
 	nets:=[]odb.Net{{ID:0,Name:"HV_BUS",PrimitiveIdxs:[]int{0},Explicit:true}}
 	layer:=odb.OdbLayer{Name:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.5,H:0.5}},Features:[]odb.OdbFeature{
-		{Kind:"pad",Symbol:1,Polarity:"P",X:floatPtr(0.5),Y:floatPtr(5)},
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(0.5),Y:floatPtr(5)},
 	},Nets:&nets}
 	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:[]odb.OdbContour{boardEdgeTestSquare(0,0,10,10,"I")}}
 	report:=Run(design,Rules{Name:"test",MinCopperToBoardEdgeMM:0.5})
