@@ -142,7 +142,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		// reliable enough for net-based clearance or short-circuit conclusions.
 		if strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") {
 			if layer.CopperGeometryReconstructed {
-				if boardEdgeEnabled && boardProfileReady { report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer, design.ProfileContours, rules)...) }
+				if boardProfileReady { report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer, design.ProfileContours, rules)...) }
 				report.Findings = append(report.Findings, negativeLayerNetFindings(&layer,rules)...)
 				assigned,total:=negativeLayerNetCoverage(&layer)
 				message:=fmt.Sprintf("负极性铜区已按 step profile 与图元 P/N 极性完成布尔重建；PLN FID L 几何归属已覆盖 %d/%d 个铜连通区域",assigned,total)
@@ -185,7 +185,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		}
 		prims := buildPrimitives(&layer)
 		report.Findings = append(report.Findings, unsupportedGeometryFindings(&layer)...)
-		if boardEdgeEnabled && boardProfileReady && layer.Nets != nil {
+		if boardProfileReady {
 			report.Findings = append(report.Findings, positiveLayerBoardEdgeFindings(&layer, prims, design.ProfileContours, rules)...)
 		}
 		// Sort by copper bounding-box min-X to prune distant clearance candidates.
