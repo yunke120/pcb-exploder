@@ -62,10 +62,19 @@ function rotatePadPoint(x: number, y: number, cx: number, cy: number, degrees = 
   return [cx + x * c - y * s, cy + x * s + y * c]
 }
 
-function circlePolygon(cx: number, cy: number, radius: number, count = 128): Pt[] {
+function circlePolygon(
+  cx: number,
+  cy: number,
+  radius: number,
+  count = 128,
+  boundary: 'outer' | 'inner' = 'outer',
+): Pt[] {
+  // 外轮廓外扩、孔洞内缩，避免离散化缩小铜面积或放大孔洞。
+  const factor = boundary === 'outer' ? 1 / Math.cos(Math.PI / count) : Math.cos(Math.PI / count)
+  const r = radius * factor
   return Array.from({ length: count }, (_, i) => {
     const a = (2 * Math.PI * i) / count
-    return [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius]
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]
   })
 }
 
@@ -124,7 +133,7 @@ function pushOdbFeature(out: SpShape[], f: OdbFeature, syms: Record<number, OdbS
         out.push({
           t: 'p',
           pts: circlePolygon(x, y, outer),
-          ...(inner > 0 ? { holes: [circlePolygon(x, y, inner)] } : {}),
+          ...(inner > 0 ? { holes: [circlePolygon(x, y, inner, 128, 'inner')] } : {}),
         })
         break
       }
@@ -134,7 +143,9 @@ function pushOdbFeature(out: SpShape[], f: OdbFeature, syms: Record<number, OdbS
         const b = (sym.h / 2)
         const pts = Array.from({ length: 192 }, (_, i) => {
           const t = (2 * Math.PI * i) / 192
-          return rotatePadPoint(a * Math.cos(t), b * Math.sin(t), x, y, rot)
+          // 外接多边形略微放大，避免内接弦低估椭圆铜区。
+          const k = 1 / Math.cos(Math.PI / 192)
+          return rotatePadPoint(k * a * Math.cos(t), k * b * Math.sin(t), x, y, rot)
         })
         out.push({ t: 'p', pts })
         break
@@ -178,7 +189,7 @@ function pushOdbFeature(out: SpShape[], f: OdbFeature, syms: Record<number, OdbS
         out.push({
           t: 'p',
           pts: circlePolygon(f.cx, f.cy!, outer),
-          ...(inner > 1e-9 ? { holes: [circlePolygon(f.cx, f.cy!, inner)] } : {}),
+          ...(inner > 1e-9 ? { holes: [circlePolygon(f.cx, f.cy!, inner, 128, 'inner')] } : {}),
         })
       } else {
         const maxSagitta = 0.0001 // mm
