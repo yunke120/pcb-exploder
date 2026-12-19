@@ -105,6 +105,7 @@ type OdbLayer struct {
 	Nets     *[]Net               `json:"nets,omitempty"` // 仅正极性铜层设置（含空数组）
 	CopperContours []OdbContour `json:"copperContours,omitempty"`
 	CopperComponents []OdbCopperComponent `json:"-"`
+	SourceFeatureCount int `json:"-"`
 	CopperGeometryReconstructed bool `json:"copperGeometryReconstructed,omitempty"`
 	CopperGeometryApproximate bool `json:"copperGeometryApproximate,omitempty"`
 	CopperGeometryError string `json:"copperGeometryError,omitempty"`
