@@ -41,6 +41,10 @@ type OdbContour struct {
 type OdbCopperComponent struct {
 	Index int `json:"index"`
 	Contours []OdbContour `json:"contours"`
+	NetName string `json:"-"`
+	NetNames []string `json:"-"`
+	NetConflict bool `json:"-"`
+	NetAssignmentSource string `json:"-"`
 }
 
 // OdbFeature 图元，对应 odb.ts OdbFeature。坐标均为 mm。
