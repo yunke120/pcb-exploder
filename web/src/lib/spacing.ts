@@ -50,54 +50,109 @@ export function odbNetShapes(layer: OdbLayer, net: Net): SpShape[] {
   return out
 }
 
+/**
+ * 将符号局部点按 ODB++ 符号旋转角转换到板坐标。
+ * ODB++ 的符号旋转为逆时针；坐标系采用数学坐标，因此直接使用正角。
+ */
+function rotatePadPoint(x: number, y: number, cx: number, cy: number, degrees = 0): Pt {
+  if (!degrees) return [cx + x, cy + y]
+  const a = (degrees * Math.PI) / 180
+  const c = Math.cos(a)
+  const s = Math.sin(a)
+  return [cx + x * c - y * s, cy + x * s + y * c]
+}
+
+function circlePolygon(cx: number, cy: number, radius: number, count = 128): Pt[] {
+  return Array.from({ length: count }, (_, i) => {
+    const a = (2 * Math.PI * i) / count
+    return [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius]
+  })
+}
+
+function roundedRectPolygon(
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  radius: number,
+  rotation = 0,
+): Pt[] {
+  const r = clamp(radius, 0, Math.min(w, h) / 2)
+  const local: Pt[] = []
+  if (r <= 1e-12) {
+    local.push([-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2])
+  } else {
+    const corners: { x: number; y: number; start: number }[] = [
+      { x: w / 2 - r, y: -h / 2 + r, start: -Math.PI / 2 },
+      { x: w / 2 - r, y: h / 2 - r, start: 0 },
+      { x: -w / 2 + r, y: h / 2 - r, start: Math.PI / 2 },
+      { x: -w / 2 + r, y: -h / 2 + r, start: Math.PI },
+    ]
+    const steps = 8
+    for (const corner of corners) {
+      for (let i = 0; i <= steps; i++) {
+        const a = corner.start + (Math.PI / 2) * (i / steps)
+        local.push([corner.x + Math.cos(a) * r, corner.y + Math.sin(a) * r])
+      }
+    }
+  }
+  return local.map(([x, y]) => rotatePadPoint(x, y, cx, cy, rotation))
+}
+
+/**
+ * 图元 → 铜形状。
+ *
+ * 圆弧采用弦段胶囊的保守近似：每段按最大弓高 0.0001 mm 自适应细分，
+ * 并将胶囊半径增加该弓高。这样近似只会略微低估净距（最多约 0.0001 mm），
+ * 避免固定 24 段导致大半径/长圆弧的误差不可控。
+ */
 function pushOdbFeature(out: SpShape[], f: OdbFeature, syms: Record<number, OdbSymbol>) {
   const sym = syms[f.symbol]
   if (f.kind === 'pad' && f.x != null && f.y != null) {
     if (!sym) return
     const x = f.x
     const y = f.y
+    const rot = sym.rot ?? 0
     switch (sym.kind) {
       case 'round':
-      case 'donut':
       case 'unknown':
         out.push({ t: 'c', x, y, r: (sym.d ?? sym.w) / 2 })
         break
-      case 'oval':
-        out.push({ t: 'c', x, y, r: Math.max(sym.w, sym.h) / 2 })
-        break
-      case 'square':
-      case 'rect': {
-        const w = sym.w
-        const h = sym.h
+      case 'donut': {
+        const outer = (sym.d ?? sym.w) / 2
+        const inner = Math.max(0, (sym.inner ?? (sym.d ?? sym.w) * 0.5) / 2)
         out.push({
           t: 'p',
-          pts: [
-            [x - w / 2, y - h / 2],
-            [x + w / 2, y - h / 2],
-            [x + w / 2, y + h / 2],
-            [x - w / 2, y + h / 2],
-          ],
+          pts: circlePolygon(x, y, outer),
+          ...(inner > 0 ? { holes: [circlePolygon(x, y, inner)] } : {}),
         })
         break
       }
+      case 'oval': {
+        // 椭圆用高分辨率轮廓表达；最大弦高误差约为半径 × 0.0003。
+        const a = (sym.w / 2)
+        const b = (sym.h / 2)
+        const pts = Array.from({ length: 192 }, (_, i) => {
+          const t = (2 * Math.PI * i) / 192
+          return rotatePadPoint(a * Math.cos(t), b * Math.sin(t), x, y, rot)
+        })
+        out.push({ t: 'p', pts })
+        break
+      }
+      case 'square':
+      case 'rect':
+        out.push({ t: 'p', pts: roundedRectPolygon(x, y, sym.w, sym.h, sym.r ?? 0, rot) })
+        break
       case 'oct': {
         const w = sym.w / 2
         const h = sym.h / 2
         const cw = w * 0.7071
         const ch = h * 0.7071
-        out.push({
-          t: 'p',
-          pts: [
-            [x - w + cw, y - h],
-            [x + w - cw, y - h],
-            [x + w, y - h + ch],
-            [x + w, y + h - ch],
-            [x + w - cw, y + h],
-            [x - w + cw, y + h],
-            [x - w, y + h - ch],
-            [x - w, y - h + ch],
-          ],
-        })
+        const local: Pt[] = [
+          [-w + cw, -h], [w - cw, -h], [w, -h + ch], [w, h - ch],
+          [w - cw, h], [-w + cw, h], [-w, h - ch], [-w, -h + ch],
+        ]
+        out.push({ t: 'p', pts: local.map(([px, py]) => rotatePadPoint(px, py, x, y, rot)) })
         break
       }
     }
@@ -115,16 +170,34 @@ function pushOdbFeature(out: SpShape[], f: OdbFeature, syms: Record<number, OdbS
       let da = a2 - a1
       while (da > Math.PI) da -= 2 * Math.PI
       while (da < -Math.PI) da += 2 * Math.PI
-      const steps = 24
-      let px = f.x1
-      let py = f.y1!
-      for (let s = 1; s <= steps; s++) {
-        const a = a1 + (da * s) / steps
-        const nx = f.cx + Math.cos(a) * r
-        const ny = f.cy! + Math.sin(a) * r
-        out.push({ t: 's', x0: px, y0: py, x1: nx, y1: ny, r: w / 2 })
-        px = nx
-        py = ny
+
+      // 起终点相同代表整圆，不能退化成零长度胶囊。
+      if (Math.hypot(f.x1 - f.x2!, f.y1! - f.y2!) <= 1e-9) {
+        const outer = r + w / 2
+        const inner = Math.max(0, r - w / 2)
+        out.push({
+          t: 'p',
+          pts: circlePolygon(f.cx, f.cy!, outer),
+          ...(inner > 1e-9 ? { holes: [circlePolygon(f.cx, f.cy!, inner)] } : {}),
+        })
+      } else {
+        const maxSagitta = 0.0001 // mm
+        const maxStep = r <= maxSagitta
+          ? Math.PI / 8
+          : 2 * Math.acos(clamp(1 - maxSagitta / r, -1, 1))
+        const steps = Math.max(1, Math.min(8192, Math.ceil(Math.abs(da) / Math.max(maxStep, 1e-6))))
+        const sagitta = r * (1 - Math.cos(Math.abs(da) / (2 * steps)))
+        const capsuleRadius = w / 2 + sagitta
+        let px = f.x1
+        let py = f.y1!
+        for (let s = 1; s <= steps; s++) {
+          const a = a1 + (da * s) / steps
+          const nx = f.cx + Math.cos(a) * r
+          const ny = f.cy! + Math.sin(a) * r
+          out.push({ t: 's', x0: px, y0: py, x1: nx, y1: ny, r: capsuleRadius })
+          px = nx
+          py = ny
+        }
       }
     }
   } else if (f.kind === 'surface' && f.poly && f.poly.length >= 3) {
