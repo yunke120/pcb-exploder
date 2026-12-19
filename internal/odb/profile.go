@@ -3,6 +3,7 @@ package odb
 import (
 	"math"
 	"strings"
+	"strconv"
 )
 
 // parseProfile 对应 odb.ts 的 parseProfile（odb.ts:429）。
@@ -68,7 +69,8 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 			seenSurface = true
 		case "OB":
 			if !seenSurface || current != nil || len(fields) < 4 { complete = false; continue }
-			x, okX := jsParseFloat(fields[1]); y, okY := jsParseFloat(fields[2])
+			x, errX := strconv.ParseFloat(fields[1], 64); y, errY := strconv.ParseFloat(fields[2], 64)
+			okX, okY := errX == nil, errY == nil
 			typ := strings.ToUpper(fields[3])
 			if !okX || !okY || (typ != "I" && typ != "H") { complete = false; continue }
 			current = [][]float64{{x*unitFactor, y*unitFactor}}
@@ -82,7 +84,7 @@ func parseProfileContours(text string) ([]OdbContour, bool) {
 			if current == nil || len(fields) < 6 { complete = false; continue }
 			vals := make([]float64, 4)
 			valid := true
-			for i := 0; i < 4; i++ { v, ok := jsParseFloat(fields[i+1]); if !ok { valid = false; break }; vals[i] = v*unitFactor }
+			for i := 0; i < 4; i++ { v, err := strconv.ParseFloat(fields[i+1], 64); if err != nil { valid = false; break }; vals[i] = v*unitFactor }
 			if !valid { complete = false; continue }
 			start := current[len(current)-1]
 			arc, ok := flattenSurfaceArc(start[0], start[1], vals[0], vals[1], vals[2], vals[3], strings.EqualFold(fields[5], "Y"))
