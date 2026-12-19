@@ -202,8 +202,14 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		maxTrackWidth := rules.MinTrackWidthMM
 		for _, netRule := range rules.NetRules { maxTrackWidth = math.Max(maxTrackWidth, netRule.MinTrackWidthMM) }
 		for _, classRule := range rules.NetClasses { maxTrackWidth = math.Max(maxTrackWidth, classRule.MinTrackWidthMM) }
+		unknownSizingLayerWarned:=false
 		for _,p:=range prims {
 			if p.kind!="line" && p.kind!="arc" { continue }
+			_,classRule:=netClassFor(p.net,rules)
+			if strings.EqualFold(classRule.CurrentSizingModel,"IPC-2221") && layer.Meta.Kind!="topCopper" && layer.Meta.Kind!="bottomCopper" && layer.Meta.Kind!="innerCopper" && !unknownSizingLayerWarned {
+				report.Findings=append(report.Findings,Finding{ID:"DRC-IPC2221-LAYER-KIND-"+layer.Name,Severity:"warning",Rule:"PCB-CURRENT-SIZING-LAYER-UNKNOWN",Layer:layer.Name,Message:"IPC-2221 载流模型无法识别该层是外层还是内层，未推导载流线宽"})
+				unknownSizingLayerWarned=true
+			}
 			required,_:=trackWidthRequirement(p.net,&layer,rules)
 			maxTrackWidth=math.Max(maxTrackWidth,required)
 		}
@@ -302,7 +308,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				Message: fmt.Sprintf("高压网络类别 %s 已设置工作电压 %.1f V，但未配置：%s；本阶段不会自动推导绝缘限值", className, classRule.WorkingVoltageV, join(missing)),
 			})
 		}
-		if classRule.DesignCurrentA > 0 && (classRule.CopperThicknessUM <= 0 || classRule.MaxTempRiseC <= 0 || (classRule.MinTrackWidthMM <= 0 && !strings.EqualFold(classRule.CurrentSizingModel,"IPC-2221"))) {
+		if classRule.DesignCurrentA > 0 && !strings.EqualFold(classRule.CurrentSizingModel,"IPC-2221") && (classRule.MinTrackWidthMM <= 0 || classRule.CopperThicknessUM <= 0 || classRule.MaxTempRiseC <= 0) {
 			missing := []string{}
 			if classRule.MinTrackWidthMM <= 0 { missing = append(missing, "minTrackWidthMm") }
 			if classRule.CopperThicknessUM <= 0 { missing = append(missing, "copperThicknessUm") }
