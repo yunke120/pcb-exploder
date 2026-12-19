@@ -16,11 +16,28 @@ type Rules struct {
 	MinTrackWidthMM      float64 `json:"minTrackWidthMm"`
 	MinClearanceMM       float64 `json:"minClearanceMm"`
 	NetRules             map[string]NetRule `json:"netRules,omitempty"`
+	NetClassAssignments  map[string]string `json:"netClassAssignments,omitempty"`
+	NetClasses           map[string]NetClassRule `json:"netClasses,omitempty"`
+	ClearanceMatrix      map[string]map[string]float64 `json:"clearanceMatrix,omitempty"`
 }
 
 type NetRule struct {
 	MinTrackWidthMM float64 `json:"minTrackWidthMm,omitempty"`
 	MinClearanceMM  float64 `json:"minClearanceMm,omitempty"`
+}
+
+// NetClassRule contains design inputs and enforceable geometric limits for a named net class.
+// Current/voltage/creepage metadata are retained for later analysis; they are not
+// converted into automatic ampacity or insulation-safety conclusions in this phase.
+type NetClassRule struct {
+	MinTrackWidthMM float64 `json:"minTrackWidthMm,omitempty"`
+	MinCopperClearanceMM float64 `json:"minCopperClearanceMm,omitempty"`
+	WorkingVoltageV float64 `json:"workingVoltageV,omitempty"`
+	DesignCurrentA float64 `json:"designCurrentA,omitempty"`
+	CopperThicknessUM float64 `json:"copperThicknessUm,omitempty"`
+	MaxTempRiseC float64 `json:"maxTempRiseC,omitempty"`
+	MinCreepageMM float64 `json:"minCreepageMm,omitempty"`
+	MinElectricalClearanceMM float64 `json:"minElectricalClearanceMm,omitempty"`
 }
 
 func DefaultRules() Rules {
@@ -97,11 +114,12 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		})
 		maxTrackWidth := rules.MinTrackWidthMM
 		for _, netRule := range rules.NetRules { maxTrackWidth = math.Max(maxTrackWidth, netRule.MinTrackWidthMM) }
+		for _, classRule := range rules.NetClasses { maxTrackWidth = math.Max(maxTrackWidth, classRule.MinTrackWidthMM) }
 		if maxTrackWidth > 0 {
 			for _, p := range prims {
 				if p.kind != "line" { continue }
 				width := 2 * p.r
-				required := math.Max(rules.MinTrackWidthMM, rules.NetRules[p.net].MinTrackWidthMM)
+				required := trackWidthRequirement(p.net, rules)
 				if required > 0 && width+1e-9 < required {
 					report.Findings = append(report.Findings, Finding{
 						ID: fmt.Sprintf("DRC-WIDTH-%s-%d", layer.Name, p.index), Severity: "error",
@@ -112,8 +130,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				}
 			}
 		}
-		maxClearance := rules.MinClearanceMM
-		for _, netRule := range rules.NetRules { maxClearance = math.Max(maxClearance, netRule.MinClearanceMM) }
+		maxClearance := maximumClearanceRequirement(rules)
 		if maxClearance > 0 {
 			for i := 0; i < len(prims); i++ {
 				for j := i+1; j < len(prims); j++ {
@@ -122,7 +139,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 					bMinX := math.Min(b.x1, b.x2) - b.r
 					if bMinX > aMaxX+maxClearance { break }
 					if a.net == "" || b.net == "" || a.net == b.net { continue }
-					required := math.Max(rules.MinClearanceMM, math.Max(rules.NetRules[a.net].MinClearanceMM, rules.NetRules[b.net].MinClearanceMM))
+					required := clearanceRequirement(a.net, b.net, rules)
 					if required <= 0 { continue }
 					aMinY, aMaxY := math.Min(a.y1, a.y2)-a.r, math.Max(a.y1, a.y2)+a.r
 					bMinY, bMaxY := math.Min(b.y1, b.y2)-b.r, math.Max(b.y1, b.y2)+b.r
@@ -154,11 +171,53 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		trackRuleEnabled = trackRuleEnabled || netRule.MinTrackWidthMM > 0
 		clearanceRuleEnabled = clearanceRuleEnabled || netRule.MinClearanceMM > 0
 	}
+	for _, classRule := range rules.NetClasses {
+		trackRuleEnabled = trackRuleEnabled || classRule.MinTrackWidthMM > 0
+		clearanceRuleEnabled = clearanceRuleEnabled || classRule.MinCopperClearanceMM > 0
+	}
+	for netName, className := range rules.NetClassAssignments {
+		if _, ok := rules.NetClasses[className]; !ok {
+			report.Notes = append(report.Notes, fmt.Sprintf("网络 %s 指定了未定义的网络类别 %s", netName, className))
+		}
+	}
 	if !trackRuleEnabled { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm 或 netRules（单位 mm）") }
 	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
 	report.Notes = append(report.Notes, "第一阶段间距几何仅覆盖圆形/环形焊盘与直线走线；矩形/椭圆/旋转焊盘、圆弧及铺铜多边形尚未纳入完整几何判定。")
-	report.Notes = append(report.Notes, "线宽检查当前覆盖直线走线；载流能力、温升、压降、爬电距离和电气间隙仍需后续规则模型及设计输入。")
+	report.Notes = append(report.Notes, "线宽检查当前覆盖直线走线；载流能力、温升、压降、爬电距离和电气间隙尚未自动判定。网络类别中的电压、电流、铜厚、温升及绝缘参数仅作为规则输入元数据。")
 	return report
+}
+
+
+func netClassFor(netName string, rules Rules) (string, NetClassRule) {
+	className := rules.NetClassAssignments[netName]
+	return className, rules.NetClasses[className]
+}
+
+func trackWidthRequirement(netName string, rules Rules) float64 {
+	_, classRule := netClassFor(netName, rules)
+	return math.Max(rules.MinTrackWidthMM, math.Max(rules.NetRules[netName].MinTrackWidthMM, classRule.MinTrackWidthMM))
+}
+
+func clearanceRequirement(netA, netB string, rules Rules) float64 {
+	classA, ruleA := netClassFor(netA, rules)
+	classB, ruleB := netClassFor(netB, rules)
+	required := math.Max(rules.MinClearanceMM, math.Max(rules.NetRules[netA].MinClearanceMM, rules.NetRules[netB].MinClearanceMM))
+	required = math.Max(required, math.Max(ruleA.MinCopperClearanceMM, ruleB.MinCopperClearanceMM))
+	if classA != "" && classB != "" {
+		required = math.Max(required, rules.ClearanceMatrix[classA][classB])
+		required = math.Max(required, rules.ClearanceMatrix[classB][classA])
+	}
+	return required
+}
+
+func maximumClearanceRequirement(rules Rules) float64 {
+	maximum := rules.MinClearanceMM
+	for _, netRule := range rules.NetRules { maximum = math.Max(maximum, netRule.MinClearanceMM) }
+	for _, classRule := range rules.NetClasses { maximum = math.Max(maximum, classRule.MinCopperClearanceMM) }
+	for _, row := range rules.ClearanceMatrix {
+		for _, value := range row { maximum = math.Max(maximum, value) }
+	}
+	return maximum
 }
 
 func buildPrimitives(layer *odb.OdbLayer) []primitive {

@@ -2,6 +2,7 @@ package drc
 
 import (
 	"testing"
+	"math"
 
 	"pcb-exploder/internal/odb"
 )
@@ -62,5 +63,49 @@ func TestRunUsesPerNetRules(t *testing.T) {
 	})
 	if report.Summary.Errors != 2 {
 		t.Fatalf("expected per-net width and clearance findings, got %+v", report.Summary)
+	}
+}
+
+func TestRunUsesNetClassWidthAndClearanceMatrix(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "HV_BUS", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "GND", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "TOP", Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.20, H: 0.20}},
+		Features: []odb.OdbFeature{
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0), X2: ptr(1), Y2: ptr(0)},
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0.30), X2: ptr(1), Y2: ptr(0.30)},
+		},
+		Nets: &nets,
+	}
+	rules := Rules{
+		Name: "company",
+		NetClassAssignments: map[string]string{"HV_BUS": "HIGH_VOLTAGE", "GND": "RETURN"},
+		NetClasses: map[string]NetClassRule{
+			"HIGH_VOLTAGE": {MinTrackWidthMM: 0.25, WorkingVoltageV: 270, DesignCurrentA: 8, CopperThicknessUM: 70},
+			"RETURN": {MinTrackWidthMM: 0.10},
+		},
+		ClearanceMatrix: map[string]map[string]float64{
+			"HIGH_VOLTAGE": {"RETURN": 0.25},
+			"RETURN": {"HIGH_VOLTAGE": 0.25},
+		},
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, rules)
+	if report.Summary.Errors != 2 {
+		t.Fatalf("expected class-based width and matrix clearance findings, got %+v", report.Summary)
+	}
+	var width, clearance bool
+	for _, finding := range report.Findings {
+		if finding.Rule == "PCB-MIN-TRACK-WIDTH" && finding.NetA == "HV_BUS" && math.Abs(finding.RequiredMM-0.25) < 1e-9 { width = true }
+		if finding.Rule == "PCB-MIN-COPPER-CLEARANCE" && math.Abs(finding.RequiredMM-0.25) < 1e-9 { clearance = true }
+	}
+	if !width || !clearance { t.Fatalf("missing expected class-based findings: %+v", report.Findings) }
+}
+
+func TestClearanceMatrixContributesToCandidateSearchRange(t *testing.T) {
+	rules := Rules{ClearanceMatrix: map[string]map[string]float64{"A": {"B": 1.25}}}
+	if got := maximumClearanceRequirement(rules); math.Abs(got-1.25) > 1e-9 {
+		t.Fatalf("expected matrix maximum 1.25 mm, got %.4f", got)
 	}
 }
