@@ -74,7 +74,7 @@ func negativeLayerBoardEdgeFindings(layer *odb.OdbLayer, profile []odb.OdbContou
 		}
 		d,x,y:=contourSetBoundaryDistance(contours,profileGeometry)
 		if d+1e-9<required {
-			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-BOARD-EDGE-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-MIN-COPPER-TO-BOARD-EDGE",Layer:layer.Name,Message:fmt.Sprintf("负极性铜区到板边/开槽间距 %.4f mm 小于规则要求 %.4f mm",d,required),X:x,Y:y,ActualMM:d,RequiredMM:required})
+			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-BOARD-EDGE-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-MIN-COPPER-TO-BOARD-EDGE",Layer:layer.Name,NetA:component.NetName,NetClassA:netClassName(component.NetName,rules),Message:fmt.Sprintf("负极性铜区到板边/开槽间距 %.4f mm 小于规则要求 %.4f mm",d,required),X:x,Y:y,ActualMM:d,RequiredMM:required})
 		}
 	}
 	return findings
