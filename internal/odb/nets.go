@@ -392,6 +392,8 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		for _, ti := range traceIdxs {
 			path := tracePaths[ti]
 			if len(path)==0 { continue }
+			pb, tb := featBox[pi], featBox[ti]
+			if pb.maxX < tb.minX || pb.minX > tb.maxX || pb.maxY < tb.minY || pb.minY > tb.maxY { continue }
 			radius := featureTraceRadius(&feats[ti], layer.Symbols)
 			if padTouchesPolyline(*pad, sym, path, radius) { union(pi, ti) }
 		}
@@ -401,6 +403,8 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		ia := padIdxs[a]; sa, oka := layer.Symbols[feats[ia].Symbol]; if !oka { continue }
 		for b := a+1; b < len(padIdxs); b++ {
 			ib := padIdxs[b]; sb, okb := layer.Symbols[feats[ib].Symbol]; if !okb { continue }
+			ba, bb := featBox[ia], featBox[ib]
+			if ba.maxX < bb.minX || ba.minX > bb.maxX || ba.maxY < bb.minY || ba.minY > bb.maxY { continue }
 			if padTouchesPad(feats[ia], sa, feats[ib], sb) { union(ia, ib) }
 		}
 	}
@@ -412,6 +416,8 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		for bi := ai+1; bi < len(traceIdxs); bi++ {
 			bidx := traceIdxs[bi]
 			if feats[aidx].Kind != "arc" && feats[bidx].Kind != "arc" { continue }
+			ba, bb := featBox[aidx], featBox[bidx]
+			if ba.maxX < bb.minX || ba.minX > bb.maxX || ba.maxY < bb.minY || ba.minY > bb.maxY { continue }
 			ra := featureTraceRadius(&feats[aidx], layer.Symbols)
 			rb := featureTraceRadius(&feats[bidx], layer.Symbols)
 			if polylineDistance(tracePaths[aidx],tracePaths[bidx]) <= ra+rb+1e-9 { union(aidx,bidx) }

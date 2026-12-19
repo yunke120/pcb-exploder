@@ -54,30 +54,52 @@ func contourSegmentDistance(poly [][]float64, ax,ay,bx,by float64) float64 {
 	return best
 }
 
-func padTouchesPolyline(pad OdbFeature,sym OdbSymbol,line [][2]float64,traceRadius float64) bool {
-	if pad.X==nil || pad.Y==nil || len(line)<2 { return false }
-	local:=padContours(sym); if len(local)==0 { return false }
-	world:=make([][][]float64,len(local))
-	for i,poly:=range local { world[i]=make([][]float64,len(poly)); for j,p:=range poly { x,y:=transformPadPoint(p,pad,sym); world[i][j]=[]float64{x,y} } }
-	for _,seg:=range line {
-		if pointInContours(world,seg[0][0],seg[0][1]) || pointInContours(world,seg[1][0],seg[1][1]) || pointInContours(world,(seg[0][0]+seg[1][0])/2,(seg[0][1]+seg[1][1])/2) { return true }
-		for _,poly:=range world { if contourSegmentDistance(poly,seg[0][0],seg[0][1],seg[1][0],seg[1][1])<=traceRadius+1e-9 { return true } }
+func padTouchesPolyline(pad OdbFeature, sym OdbSymbol, line [][2]float64, traceRadius float64) bool {
+	if pad.X == nil || pad.Y == nil || len(line) < 2 { return false }
+	local := padContours(sym)
+	if len(local) == 0 { return false }
+	world := make([][][]float64, len(local))
+	for i, poly := range local {
+		world[i] = make([][]float64, len(poly))
+		for j, p := range poly { x, y := transformPadPoint(p, pad, sym); world[i][j] = []float64{x, y} }
+	}
+	for i := 0; i+1 < len(line); i++ {
+		p, q := line[i], line[i+1]
+		if pointInContours(world, p[0], p[1]) || pointInContours(world, q[0], q[1]) || pointInContours(world, (p[0]+q[0])/2, (p[1]+q[1])/2) { return true }
+		for _, poly := range world {
+			if contourSegmentDistance(poly, p[0], p[1], q[0], q[1]) <= traceRadius+1e-9 { return true }
+		}
 	}
 	return false
 }
 
-func padTouchesSurface(pad OdbFeature,sym OdbSymbol,surface *OdbFeature) bool {
-	if pad.X==nil || pad.Y==nil || surface==nil { return false }
-	local:=padContours(sym); if len(local)==0 { return false }
-	for _,poly:=range local {
-		for i,p:=range poly { j:=(i+1)%len(poly); x1,y1:=transformPadPoint(p,pad,sym); x2,y2:=transformPadPoint(poly[j],pad,sym)
-			if pointInSurface(surface,x1,y1) { return true }
-			for k,q:=range surface.Poly { z:=surface.Poly[(k+1)%len(surface.Poly)]; if segmentsIntersect(x1,y1,x2,y2,q[0],q[1],z[0],z[1]) { return true } }
-			for _,hole:=range surface.Holes { for k,q:=range hole { z:=hole[(k+1)%len(hole)]; if segmentsIntersect(x1,y1,x2,y2,q[0],q[1],z[0],z[1]) { return true } } }
+func padTouchesSurface(pad OdbFeature, sym OdbSymbol, surface *OdbFeature) bool {
+	if pad.X == nil || pad.Y == nil || surface == nil { return false }
+	local := padContours(sym)
+	if len(local) == 0 { return false }
+	world := make([][][]float64, len(local))
+	for i, poly := range local {
+		world[i] = make([][]float64, len(poly))
+		for j, p := range poly { x, y := transformPadPoint(p, pad, sym); world[i][j] = []float64{x, y} }
+	}
+	for _, poly := range world {
+		for i, p := range poly {
+			q := poly[(i+1)%len(poly)]
+			if pointInSurface(surface, p[0], p[1]) { return true }
+			for k, r := range surface.Poly {
+				s := surface.Poly[(k+1)%len(surface.Poly)]
+				if segmentsIntersect(p[0], p[1], q[0], q[1], r[0], r[1], s[0], s[1]) { return true }
+			}
+			for _, hole := range surface.Holes {
+				for k, r := range hole {
+					s := hole[(k+1)%len(hole)]
+					if segmentsIntersect(p[0], p[1], q[0], q[1], r[0], r[1], s[0], s[1]) { return true }
+				}
+			}
 		}
 	}
-	if len(surface.Poly)>0 && len(surface.Poly[0])>=2 && pointInContours(world,surface.Poly[0][0],surface.Poly[0][1]) { return true }
-	return pointInSurface(surface,*pad.X,*pad.Y) && len(local)==1
+	if len(surface.Poly) > 0 && len(surface.Poly[0]) >= 2 && pointInContours(world, surface.Poly[0][0], surface.Poly[0][1]) { return true }
+	return pointInSurface(surface, *pad.X, *pad.Y) && len(local) == 1
 }
 
 // arcPolyline approximates an ODB++ arc with a bounded sagitta error and honors CW/CCW direction.
@@ -112,7 +134,7 @@ func padTouchesPad(a OdbFeature, sa OdbSymbol, b OdbFeature, sb OdbSymbol) bool 
 
 func polylineDistance(a,b [][2]float64) float64 {
 	best:=math.Inf(1)
-	for i:=0;i+1<len(a);i++ { for j:=0;j+1<len(b);j++ { d:=segmentDistance(a[i][0],a[i][1],a[i+1][0],a[i+1][1],b[j][0],b[j][1]); if d<best { best=d }; if best<=1e-12 { return 0 } } }
+	for i:=0;i+1<len(a);i++ { for j:=0;j+1<len(b);j++ { d:=segmentDistance(a[i][0],a[i][1],a[i+1][0],a[i+1][1],b[j][0],b[j][1],b[j+1][0],b[j+1][1]); if d<best { best=d }; if best<=1e-12 { return 0 } } }
 	return best
 }
 
