@@ -130,7 +130,7 @@ const otherPanel = usePersistentOpen('others', false)
             v-if="i.odb?.netAssignmentSource"
             class="tag"
             :title="i.odb.netAssignmentSource === 'eda-fid' ? '网络归属来自 EDA data FID 显式映射' : '网络归属来自 netlist seed 几何推断'"
-          >{{ i.odb.netAssignmentSource === 'eda-fid' ? 'EDA FID' : 'Seed 推断' }}</span>
+          >{{ i.odb.netAssignmentSource === 'eda-fid' ? 'EDA FID' : i.odb.netAssignmentSource === 'eda-pln-fid-l' ? 'PLN FID' : 'Seed 推断' }}</span>
           <span
             v-if="i.odb?.polarity === 'NEGATIVE'"
             class="tag"
