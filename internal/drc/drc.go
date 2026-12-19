@@ -85,6 +85,10 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			}
 		}
 		prims := buildPrimitives(&layer)
+		// Sort by copper bounding-box min-X to prune distant clearance candidates.
+		sort.Slice(prims, func(i, j int) bool {
+			return math.Min(prims[i].x1, prims[i].x2)-prims[i].r < math.Min(prims[j].x1, prims[j].x2)-prims[j].r
+		})
 		if rules.MinTrackWidthMM > 0 {
 			for _, p := range prims {
 				if p.kind != "line" { continue }
@@ -103,7 +107,13 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			for i := 0; i < len(prims); i++ {
 				for j := i+1; j < len(prims); j++ {
 					a, b := prims[i], prims[j]
+					aMaxX := math.Max(a.x1, a.x2) + a.r
+					bMinX := math.Min(b.x1, b.x2) - b.r
+					if bMinX > aMaxX+rules.MinClearanceMM { break }
 					if a.net == "" || b.net == "" || a.net == b.net { continue }
+					aMinY, aMaxY := math.Min(a.y1, a.y2)-a.r, math.Max(a.y1, a.y2)+a.r
+					bMinY, bMaxY := math.Min(b.y1, b.y2)-b.r, math.Max(b.y1, b.y2)+b.r
+					if bMinY > aMaxY+rules.MinClearanceMM || aMinY > bMaxY+rules.MinClearanceMM { continue }
 					d, x, y := primitiveDistance(a, b)
 					if d+1e-9 < rules.MinClearanceMM {
 						report.Findings = append(report.Findings, Finding{
@@ -128,7 +138,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	if rules.MinTrackWidthMM <= 0 { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm（单位 mm）") }
 	if rules.MinClearanceMM <= 0 { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm（单位 mm）") }
-	report.Notes = append(report.Notes, "第一阶段几何间距检查覆盖焊盘与直线走线图元；圆弧、复杂焊盘外形及铺铜多边形尚未纳入该项完整几何判定。")
+	report.Notes = append(report.Notes, "第一阶段间距几何仅覆盖圆形/环形焊盘与直线走线；矩形/椭圆/旋转焊盘、圆弧及铺铜多边形尚未纳入完整几何判定。")
 	report.Notes = append(report.Notes, "线宽检查当前覆盖直线走线；载流能力、温升、压降、爬电距离和电气间隙仍需后续规则模型及设计输入。")
 	return report
 }
@@ -152,7 +162,11 @@ func buildPrimitives(layer *odb.OdbLayer) []primitive {
 		if r <= 0 || math.IsNaN(r) || math.IsInf(r, 0) { continue }
 		switch f.Kind {
 		case "pad":
-			if f.X != nil && f.Y != nil { out = append(out, primitive{index:i, net:netByIndex[i], kind:"pad", x1:*f.X, y1:*f.Y, x2:*f.X, y2:*f.Y, r:r}) }
+			// Only round/donut pads are represented exactly by this circular primitive.
+			// Rectangular/oval/rotated pads are excluded until transformed outlines are evaluated.
+			if (s.Kind == "round" || s.Kind == "donut") && f.X != nil && f.Y != nil {
+				out = append(out, primitive{index:i, net:netByIndex[i], kind:"pad", x1:*f.X, y1:*f.Y, x2:*f.X, y2:*f.Y, r:r})
+			}
 		case "line":
 			if f.X1 != nil && f.Y1 != nil && f.X2 != nil && f.Y2 != nil {
 				out = append(out, primitive{index:i, net:netByIndex[i], kind:"line", x1:*f.X1, y1:*f.Y1, x2:*f.X2, y2:*f.Y2, r:r})
