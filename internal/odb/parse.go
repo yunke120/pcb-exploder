@@ -47,55 +47,7 @@ func (m *entryMap) findFirst(re *regexp.Regexp) (FileEntry, bool) {
 
 var (
 	reStepsLayers = regexp.MustCompile(`/steps/([^/]+)/layers/`)
-	reNetlistPath = regexp.MustCompile(`/netlists/[^/]+/netlistpackage odb
-
-import (
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-)
-
-// entryMap 复刻 JS Map 的语义：键为小写化路径；set 对已存在键只覆盖值、
-// 保持首次插入的遍历位置；find/findFirst 按插入序遍历。
-type entryMap struct {
-	order []string
-	vals  map[string]FileEntry
-}
-
-func newEntryMap() *entryMap { return &entryMap{vals: make(map[string]FileEntry)} }
-
-func (m *entryMap) set(path string, e FileEntry) {
-	k := strings.ToLower(strings.ReplaceAll(path, "\\", "/"))
-	e.Path = strings.ReplaceAll(e.Path, "\\", "/")
-	if _, ok := m.vals[k]; !ok {
-		m.order = append(m.order, k)
-	}
-	m.vals[k] = e
-}
-
-func (m *entryMap) find(suffix string) (FileEntry, bool) {
-	suffix = strings.ToLower(suffix)
-	for _, k := range m.order {
-		if strings.HasSuffix(k, suffix) {
-			return m.vals[k], true
-		}
-	}
-	return FileEntry{}, false
-}
-
-func (m *entryMap) findFirst(re *regexp.Regexp) (FileEntry, bool) {
-	for _, k := range m.order {
-		if re.MatchString(k) {
-			return m.vals[k], true
-		}
-	}
-	return FileEntry{}, false
-}
-
-var (
-	reStepsLayers = regexp.MustCompile(`/steps/([^/]+)/layers/`)
-	)
+	reNetlistPath = regexp.MustCompile(`/netlists/[^/]+/netlist$`)
 )
 
 // Parse 对应 odb.ts 的 parseOdb（odb.ts:777）。
@@ -166,7 +118,13 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 		meta := odbMeta(strings.ToUpper(ml.Type), ml.Name, ml.Row)
 		if strings.EqualFold(ml.Type, "DRILL") {
 			toolsEntry, found := m.find(strings.ToLower(step + "/layers/" + ml.Name + "/tools"))
-			if found { toolTypes := parseDrillTools(decodeText(toolsEntry.Bytes)); for fi := range parsed.features { f := &parsed.features[fi]; if f.DrillType == "" { f.DrillType = toolTypes[f.DCode] } } }
+			if found {
+				toolTypes := parseDrillTools(decodeText(toolsEntry.Bytes))
+				for fi := range parsed.features {
+					f := &parsed.features[fi]
+					if f.DrillType == "" { f.DrillType = toolTypes[f.DCode] }
+				}
+			}
 		}
 		// 注意：meta.color 保持内置预设色（供 3D 爆炸图与图层色块使用）；
 		// ODB++ 数据中定义的颜色单独存放在 layer.color，仅在导出图纸 PDF 时使用。
@@ -203,38 +161,87 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 
 
 func isMatrixCopper(t string) bool {
-	switch strings.ToUpper(t) { case "SIGNAL","POWER_GROUND","MIXED": return true }; return false
+	switch strings.ToUpper(t) {
+	case "SIGNAL", "POWER_GROUND", "MIXED":
+		return true
+	}
+	return false
 }
+
 func parseDrillTools(text string) map[int]string {
-	out:=make(map[int]string); num:=-1; typ:=""
-	for _,raw:=range strings.Split(strings.ReplaceAll(text,"\r\n","\n"),"\n") { line:=strings.TrimSpace(raw); upper:=strings.ToUpper(line)
-		if strings.HasPrefix(upper,"NUM=") { num,_=jsParseInt(strings.TrimSpace(line[4:])); typ="" }
-		if strings.HasPrefix(upper,"TYPE=") { typ=strings.ToLower(strings.TrimSpace(line[5:])) }
-		if line=="}" && num>=0 && typ!="" { out[num]=typ; num=-1; typ="" }
-	}; return out
+	out := make(map[int]string)
+	num := -1
+	typ := ""
+	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(upper, "NUM=") {
+			num, _ = jsParseInt(strings.TrimSpace(line[4:]))
+			typ = ""
+		}
+		if strings.HasPrefix(upper, "TYPE=") {
+			typ = strings.ToLower(strings.TrimSpace(line[5:]))
+		}
+		if line == "}" && num >= 0 && typ != "" {
+			out[num] = typ
+			num, typ = -1, ""
+		}
+	}
+	return out
 }
-func buildViaConnectivity(layers []OdbLayer,copper []MatrixLayer) ([]ViaConnection,[]ShortCircuit) {
-	byName:=make(map[string]*OdbLayer); for i:=range layers { byName[strings.ToLower(layers[i].Name)]=&layers[i] }
-	rows:=make(map[string]int); for _,ml:=range copper { rows[strings.ToLower(ml.Name)]=ml.Row }
-	links:=make([]ViaConnection,0); shorts:=make([]ShortCircuit,0)
-	for _,drill:=range layers {
-		if !strings.EqualFold(drill.Type,"DRILL") || strings.EqualFold(drill.AddType,"BACKDRILL") { continue }
-		start,end:=drill.StartName,drill.EndName
-		if len(copper)==0 { continue }; if start=="" { start=copper[0].Name }; if end=="" { end=copper[len(copper)-1].Name }
-		r1,ok1:=rows[strings.ToLower(start)]; r2,ok2:=rows[strings.ToLower(end)]; if !ok1||!ok2 { continue }; lo,hi:=r1,r2; if lo>hi { lo,hi=hi,lo }
-		for _,hole:=range drill.Features {
-			if hole.Kind!="pad" || hole.X==nil || hole.Y==nil { continue }; typ:=strings.ToLower(hole.DrillType); if typ!="plated" && typ!="via" { continue }
-			pads:=make([]ViaPadRef,0); seenLayer:=make(map[string]bool)
-			for _,ml:=range copper { if ml.Row<lo||ml.Row>hi { continue }; cl:=byName[strings.ToLower(ml.Name)]; if cl==nil { continue }
-				for fi,pad:=range cl.Features { if pad.Kind!="pad"||pad.Polarity=="N"||pad.X==nil||pad.Y==nil||math.Hypot(*pad.X-*hole.X,*pad.Y-*hole.Y)>0.02 { continue }
-					netName:=""; if cl.Nets!=nil { for _,net:=range *cl.Nets { if !net.Explicit||net.Conflict { continue }; for _,idx:=range net.PrimitiveIdxs { if idx==fi { netName=net.Name; break } } } }
-					pads=append(pads,ViaPadRef{LayerName:cl.Name,FeatureIndex:fi,NetName:netName}); seenLayer[strings.ToLower(cl.Name)]=true
+
+// buildViaConnectivity only accepts explicitly plated or VIA drill features.
+// Drill span comes from matrix START_NAME/END_NAME; empty span means outermost copper layers.
+func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer) ([]ViaConnection, []ShortCircuit) {
+	byName := make(map[string]*OdbLayer)
+	for i := range layers { byName[strings.ToLower(layers[i].Name)] = &layers[i] }
+	rows := make(map[string]int)
+	for _, ml := range copper { rows[strings.ToLower(ml.Name)] = ml.Row }
+	links := make([]ViaConnection, 0)
+	shorts := make([]ShortCircuit, 0)
+	for _, drill := range layers {
+		if !strings.EqualFold(drill.Type, "DRILL") || strings.EqualFold(drill.AddType, "BACKDRILL") { continue }
+		start, end := drill.StartName, drill.EndName
+		if len(copper) == 0 { continue }
+		if start == "" { start = copper[0].Name }
+		if end == "" { end = copper[len(copper)-1].Name }
+		r1, ok1 := rows[strings.ToLower(start)]
+		r2, ok2 := rows[strings.ToLower(end)]
+		if !ok1 || !ok2 { continue }
+		lo, hi := r1, r2
+		if lo > hi { lo, hi = hi, lo }
+		for _, hole := range drill.Features {
+			if hole.Kind != "pad" || hole.X == nil || hole.Y == nil { continue }
+			typ := strings.ToLower(hole.DrillType)
+			if typ != "plated" && typ != "via" { continue }
+			pads := make([]ViaPadRef, 0)
+			seenLayers := make(map[string]bool)
+			for _, ml := range copper {
+				if ml.Row < lo || ml.Row > hi { continue }
+				cl := byName[strings.ToLower(ml.Name)]
+				if cl == nil { continue }
+				for fi, pad := range cl.Features {
+					if pad.Kind != "pad" || pad.Polarity == "N" || pad.X == nil || pad.Y == nil || math.Hypot(*pad.X-*hole.X, *pad.Y-*hole.Y) > 0.02 { continue }
+					netName := ""
+					if cl.Nets != nil {
+						for _, net := range *cl.Nets {
+							if !net.Explicit || net.Conflict { continue }
+							for _, idx := range net.PrimitiveIdxs { if idx == fi { netName = net.Name; break } }
+						}
+					}
+					pads = append(pads, ViaPadRef{LayerName: cl.Name, FeatureIndex: fi, NetName: netName})
+					seenLayers[strings.ToLower(cl.Name)] = true
 				}
 			}
-			if len(seenLayer)<2 { continue }
-			links=append(links,ViaConnection{DrillLayer:drill.Name,DrillType:typ,X:*hole.X,Y:*hole.Y,StartLayer:start,EndLayer:end,Pads:pads})
-			seenNames:=make(map[string]bool); names:=make([]string,0); for _,pad:=range pads { if pad.NetName!=""&&!seenNames[pad.NetName] { seenNames[pad.NetName]=true; names=append(names,pad.NetName) } }
-			if len(names)>1 { shorts=append(shorts,ShortCircuit{DrillLayer:drill.Name,X:*hole.X,Y:*hole.Y,NetNames:names,Pads:pads}) }
+			if len(seenLayers) < 2 { continue }
+			links = append(links, ViaConnection{DrillLayer: drill.Name, DrillType: typ, X: *hole.X, Y: *hole.Y, StartLayer: start, EndLayer: end, Pads: pads})
+			seenNames := make(map[string]bool)
+			names := make([]string, 0)
+			for _, pad := range pads {
+				if pad.NetName != "" && !seenNames[pad.NetName] { seenNames[pad.NetName] = true; names = append(names, pad.NetName) }
+			}
+			if len(names) > 1 { shorts = append(shorts, ShortCircuit{DrillLayer: drill.Name, X: *hole.X, Y: *hole.Y, NetNames: names, Pads: pads}) }
 		}
-	}; return links,shorts
+	}
+	return links, shorts
 }
