@@ -697,3 +697,18 @@ func TestRunWarnsWhenDrillSlotsAreNotCovered(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-DRILL-SLOT-UNSUPPORTED" { return } }
 	t.Fatalf("expected slot coverage warning: %+v",report.Findings)
 }
+
+func TestRunReportsCreepageStraightLineLowerBound(t *testing.T) {
+	nets:=[]odb.Net{{ID:0,Name:"HV_BUS",PrimitiveIdxs:[]int{0},Explicit:true},{ID:1,Name:"GND",PrimitiveIdxs:[]int{1},Explicit:true}}
+	layer:=odb.OdbLayer{Name:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(6),Y:ptr(5)},
+	},Nets:&nets}
+	rules:=Rules{Name:"test",NetClassAssignments:map[string]string{"HV_BUS":"HIGH_VOLTAGE","GND":"GROUND"},NetClasses:map[string]NetClassRule{
+		"HIGH_VOLTAGE":{MinCreepageMM:1.0},
+		"GROUND":{},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},rules)
+	for _,f:=range report.Findings { if f.Rule=="PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND" { if f.Severity!="warning" || math.Abs(f.ActualMM-0.6)>0.03 || f.RequiredMM!=1.0 { t.Fatalf("unexpected creepage screening finding: %+v",f) }; return } }
+	t.Fatalf("expected creepage lower-bound warning: %+v",report.Findings)
+}
