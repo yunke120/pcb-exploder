@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"pcb-exploder/internal/drc"
 	"pcb-exploder/internal/odb"
@@ -13,10 +14,18 @@ const companyRulesPath = "config/drc-rules.company.json"
 
 func loadCompanyRules() drc.Rules {
 	rules := drc.DefaultRules()
-	raw, err := os.ReadFile(companyRulesPath)
-	if err != nil { return rules }
-	if err := json.Unmarshal(raw, &rules); err != nil { return drc.DefaultRules() }
-	if rules.Name == "" { rules.Name = "company" }
+	paths := []string{}
+	if exe, err := os.Executable(); err == nil {
+		paths = append(paths, filepath.Join(filepath.Dir(exe), companyRulesPath))
+	}
+	paths = append(paths, companyRulesPath)
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil { continue }
+		if err := json.Unmarshal(raw, &rules); err != nil { return drc.DefaultRules() }
+		if rules.Name == "" { rules.Name = "company" }
+		return rules
+	}
 	return rules
 }
 
