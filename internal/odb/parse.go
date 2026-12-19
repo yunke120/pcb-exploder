@@ -150,6 +150,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			Meta:     meta,
 			Symbols:  parsed.symbols,
 			Features: parsed.features,
+			SourceFeatureCount: parsed.sourceFeatureCount,
 			VB:       parsed.vb,
 		}
 		if ml.HasRow {
