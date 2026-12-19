@@ -127,6 +127,11 @@ const otherPanel = usePersistentOpen('others', false)
           <span class="swatch" :style="{ background: i.meta.color }" aria-hidden="true" />
           <span class="name" :title="i.meta.name">{{ i.meta.name }}</span>
           <span
+            v-if="i.odb?.netAssignmentSource"
+            class="tag"
+            :title="i.odb.netAssignmentSource === 'eda-fid' ? '网络归属来自 EDA data FID 显式映射' : '网络归属来自 netlist seed 几何推断'"
+          >{{ i.odb.netAssignmentSource === 'eda-fid' ? 'EDA FID' : 'Seed 推断' }}</span>
+          <span
             v-if="i.odb?.polarity === 'NEGATIVE'"
             class="tag"
             :title="i.odb.copperGeometryError || (i.odb.copperGeometryReconstructed ? '铜区已重建，网络归属仍待实现' : '负极性铜区尚未重建')"

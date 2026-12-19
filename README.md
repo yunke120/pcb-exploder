@@ -158,4 +158,4 @@ ODB++ Surface 解析保留每条 `OB` 轮廓的岛/孔类型，支持多岛、�
 
 ### EDA connectivity data
 
-现在会解析 `steps/<step>/eda/data` 中的 `LYR/NET/SNT/FID` 记录、net 属性字典和 feature 引用。正极性铜层在 EDA FID 能完整覆盖所有正极性铜图元时，优先使用显式 FID 网络归属；映射不完整或索引不匹配时整层回退到原有 netlist seed 重建，避免混合两套来源。负极性层的 `FID L` 引用会保留为 laminate feature 归属信息，但尚不能据此直接推断背景铜的网络归属。
+现在会解析 `steps/<step>/eda/data` 中的 `LYR/NET/SNT/FID` 记录、net 属性字典和 feature 引用。正极性铜层在 EDA FID 能完整覆盖所有正极性铜图元时，优先使用显式 FID 网络归属；映射不完整或索引不匹配时整层回退到原有 netlist seed 重建，避免混合两套来源。FID 的 feature index 使用原始 features 文件记录序号，解析器会为未支持的文本记录保留序号空位，避免后续图元错位。负极性层的 `FID L` 引用会保留为 laminate feature 归属信息，但尚不能据此直接推断背景铜的网络归属。
