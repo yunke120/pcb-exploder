@@ -110,6 +110,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			}
 		}
 		prims := buildPrimitives(&layer)
+		report.Findings = append(report.Findings, unsupportedGeometryFindings(&layer)...)
 		// Sort by copper bounding-box min-X to prune distant clearance candidates.
 		sort.Slice(prims, func(i, j int) bool {
 			return math.Min(prims[i].x1, prims[i].x2)-prims[i].r < math.Min(prims[j].x1, prims[j].x2)-prims[j].r
@@ -207,7 +208,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	if !trackRuleEnabled { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm 或 netRules（单位 mm）") }
 	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
-	report.Notes = append(report.Notes, "第一阶段间距几何仅覆盖圆形/环形焊盘与直线走线；矩形/椭圆/旋转焊盘、圆弧及铺铜多边形尚未纳入完整几何判定。")
+	report.Notes = append(report.Notes, "间距检查仅对已支持几何执行；每个未纳入检查的正极性铜图元会生成 DRC-GEOMETRY-UNSUPPORTED 警告。负极性铜图元的反向合成与铺铜热焊盘/避让重建尚未实现。")
 	report.Notes = append(report.Notes, "线宽检查当前覆盖直线走线；载流能力、温升、压降、爬电距离和电气间隙尚未自动判定。网络类别中的电压、电流、铜厚、温升及绝缘参数仅作为规则输入元数据。")
 	// Configuration findings are appended after geometry checks; rebuild ordering and totals.
 	sort.Slice(report.Findings, func(i, j int) bool {
@@ -327,3 +328,48 @@ func severityRank(s string) int { if s=="error" { return 0 }; if s=="warning" { 
 func first(a []string) string { if len(a)>0{return a[0]}; return "" }
 func second(a []string) string { if len(a)>1{return a[1]}; return "" }
 func join(a []string) string { out:=""; for i,v:=range a { if i>0 {out+=" / "}; out+=v }; return out }
+
+
+// unsupportedGeometryFindings makes geometry coverage gaps visible instead of silently
+// treating unhandled copper features as clean. It intentionally does not estimate
+// clearance for these shapes until an exact geometry implementation is available.
+func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
+	netByIndex := map[int]string{}
+	if layer.Nets != nil {
+		for _, n := range *layer.Nets {
+			if n.Explicit && !n.Conflict {
+				for _, idx := range n.PrimitiveIdxs { netByIndex[idx] = n.Name }
+			}
+		}
+	}
+	findings := []Finding{}
+	for i, f := range layer.Features {
+		if f.Polarity == "N" { continue }
+		reason := ""
+		switch f.Kind {
+		case "line":
+			if _, ok := layer.Symbols[f.Symbol]; !ok { reason = "走线引用了缺失的符号定义" }
+		case "pad":
+			sym, ok := layer.Symbols[f.Symbol]
+			if !ok {
+				reason = "焊盘引用了缺失的符号定义"
+			} else if sym.Kind != "round" && sym.Kind != "donut" {
+				reason = fmt.Sprintf("%s 焊盘尚未纳入间距几何计算", sym.Kind)
+			}
+		case "arc":
+			reason = "圆弧走线尚未纳入间距几何计算"
+		case "surface":
+			reason = "铺铜面及其内孔尚未纳入间距几何计算"
+		default:
+			reason = "未知铜图元类型 " + f.Kind
+		}
+		if reason == "" { continue }
+		findings = append(findings, Finding{
+			ID: fmt.Sprintf("DRC-GEOMETRY-UNSUPPORTED-%s-%d", layer.Name, i),
+			Severity: "warning", Rule: "DRC-GEOMETRY-UNSUPPORTED", Layer: layer.Name,
+			NetA: netByIndex[i],
+			Message: fmt.Sprintf("图元 #%d 未参与自动间距检查：%s；不能据此判定该图元满足间距规则", i, reason),
+		})
+	}
+	return findings
+}

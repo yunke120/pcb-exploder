@@ -127,3 +127,30 @@ func TestRunWarnsWhenHighVoltageAndCurrentInputsAreIncomplete(t *testing.T) {
 	}
 	if !hv || !current { t.Fatalf("expected HV and current rule warnings, got %+v", report.Findings) }
 }
+
+
+func TestRunWarnsForCopperGeometryNotCoveredByClearanceEngine(t *testing.T) {
+	nets := []odb.Net{{ID: 1, Name: "HV", Explicit: true, PrimitiveIdxs: []int{0, 1, 2}}}
+	layer := odb.OdbLayer{
+		Name: "TOP",
+		Symbols: map[int]odb.OdbSymbol{
+			1: {Kind: "rect", W: 1, H: 0.5},
+			2: {Kind: "round", W: 0.2, H: 0.2},
+		},
+		Features: []odb.OdbFeature{
+			{Kind: "pad", Symbol: 1, Polarity: "P", X: ptr(1), Y: ptr(1)},
+			{Kind: "arc", Symbol: 2, Polarity: "P", X1: ptr(0), Y1: ptr(0), X2: ptr(1), Y2: ptr(1), Cx: ptr(0), Cy: ptr(1)},
+			{Kind: "surface", Polarity: "P", Poly: [][]float64{{0, 0}, {1, 0}, {1, 1}}},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test"})
+	if report.Summary.Warnings != 3 {
+		t.Fatalf("expected three unsupported-geometry warnings, got %+v", report.Summary)
+	}
+	for _, finding := range report.Findings {
+		if finding.Rule != "DRC-GEOMETRY-UNSUPPORTED" {
+			t.Fatalf("unexpected finding: %+v", finding)
+		}
+	}
+}
