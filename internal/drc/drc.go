@@ -149,8 +149,13 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	for _, f := range report.Findings {
 		switch f.Severity { case "error": report.Summary.Errors++; case "warning": report.Summary.Warnings++; default: report.Summary.Info++ }
 	}
-	if rules.MinTrackWidthMM <= 0 { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm（单位 mm）") }
-	if rules.MinClearanceMM <= 0 { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm（单位 mm）") }
+	trackRuleEnabled, clearanceRuleEnabled := rules.MinTrackWidthMM > 0, rules.MinClearanceMM > 0
+	for _, netRule := range rules.NetRules {
+		trackRuleEnabled = trackRuleEnabled || netRule.MinTrackWidthMM > 0
+		clearanceRuleEnabled = clearanceRuleEnabled || netRule.MinClearanceMM > 0
+	}
+	if !trackRuleEnabled { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm 或 netRules（单位 mm）") }
+	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
 	report.Notes = append(report.Notes, "第一阶段间距几何仅覆盖圆形/环形焊盘与直线走线；矩形/椭圆/旋转焊盘、圆弧及铺铜多边形尚未纳入完整几何判定。")
 	report.Notes = append(report.Notes, "线宽检查当前覆盖直线走线；载流能力、温升、压降、爬电距离和电气间隙仍需后续规则模型及设计输入。")
 	return report
