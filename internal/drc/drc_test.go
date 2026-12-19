@@ -609,3 +609,11 @@ func TestRunAcceptsSufficientSolderMaskExpansion(t *testing.T) {
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{copper,mask}},Rules{Name:"test",MinSolderMaskExpansionMM:0.15})
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-SOLDER-MASK-EXPANSION" { t.Fatalf("sufficient mask expansion was reported: %+v",f) } }
 }
+
+func TestRunWarnsWhenSolderMaskPadHasNoMatchingOpening(t *testing.T) {
+	copper:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)}}}
+	mask:=odb.OdbLayer{Name:"soldermask_top",Meta:odb.LayerMeta{Kind:"topSolderMask"}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{copper,mask}},Rules{Name:"test",MinSolderMaskExpansionMM:0.15})
+	for _,f:=range report.Findings { if f.Rule=="PCB-SOLDER-MASK-OPENING-COVERAGE" { return } }
+	t.Fatalf("expected missing-opening coverage warning: %+v",report.Findings)
+}

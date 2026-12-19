@@ -169,3 +169,8 @@ ODB++ Surface 解析保留每条 `OB` 轮廓的岛/孔类型，支持多岛、�
 ### 钻孔、孔环与孔到铜间距
 
 新增 `minAnnularRingMm` 与 `minDrillToCopperClearanceMm`。规则读取 ODB++ DRILL 图层、tools 文件中的 plated/nonplated 类型及 matrix 的 START_NAME/END_NAME 跨层范围。镀铜孔检查同心铜焊盘最小孔环，并对已解析网络的异网铜图元执行孔到铜间距；非镀铜孔检查跨层铜区，包括已重建的负极性铜区。未知钻孔类型、缺失工具尺寸、未归属网络、未重建负片和 BACKDRILL 均会产生覆盖警告；反钻残桩长度尚未实现。
+
+
+### 阻焊扩展
+
+新增全局 `minSolderMaskExpansionMm` 和网络类别 `minSolderMaskExpansionMm`。目前只对铜焊盘与同中心阻焊 pad 开窗进行尺寸比较，按最小方向计算扩展；未找到同心开窗的焊盘会单独报告覆盖警告（可能是盖油，也可能是漏开窗），不会默认为通过。阻焊层或铜层含负极性图元时保守跳过；非 pad 形状、异形偏心开窗和阻焊桥宽度尚未覆盖。

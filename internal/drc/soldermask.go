@@ -42,6 +42,7 @@ func solderMaskFindings(design *odb.OdbDesign,rules Rules) []Finding {
 			findings=append(findings,Finding{ID:"DRC-SOLDER-MASK-COPPER-POLARITY-"+copper.Name,Severity:"warning",Rule:"PCB-SOLDER-MASK-GEOMETRY-UNSUPPORTED",Layer:copper.Name,Message:"铜层包含负极性图元，当前未完成铜区差集，阻焊扩展检查已跳过"})
 			continue
 		}
+		missingOpeningCount:=0
 		for fi,pad:=range copper.Features {
 			if pad.Kind!="pad" || strings.EqualFold(strings.TrimSpace(pad.Polarity),"N") || pad.X==nil || pad.Y==nil { continue }
 			required:=rules.MinSolderMaskExpansionMM
@@ -64,7 +65,7 @@ func solderMaskFindings(design *odb.OdbDesign,rules Rules) []Finding {
 				dia,valid:=symbolDiameter(mask.Symbols,opening.Symbol)
 				if valid && dia>maskDia { maskDia,maskIndex=dia,mi }
 			}
-			if maskIndex<0 { continue } // No opening means the pad may intentionally be tented.
+			if maskIndex<0 { missingOpeningCount++; continue } // No opening may be intentional tenting; report coverage below.
 			expansion:=(maskDia-copperDia)/2
 			if expansion+1e-9<required {
 				names:=featureNetNames(copper,fi)
@@ -72,6 +73,9 @@ func solderMaskFindings(design *odb.OdbDesign,rules Rules) []Finding {
 				if len(names)>0 { netName=names[0] }
 				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-SOLDER-MASK-%s-%d-%d",copper.Name,fi,maskIndex),Severity:"error",Rule:"PCB-MIN-SOLDER-MASK-EXPANSION",Layer:copper.Name,NetA:netName,NetClassA:netClassName(netName,rules),Message:fmt.Sprintf("阻焊开窗相对铜焊盘扩展 %.4f mm 小于规则要求 %.4f mm",expansion,required),X:*pad.X,Y:*pad.Y,ActualMM:expansion,RequiredMM:required})
 			}
+		}
+		if missingOpeningCount>0 {
+			findings=append(findings,Finding{ID:"DRC-SOLDER-MASK-NO-OPENING-"+copper.Name,Severity:"warning",Rule:"PCB-SOLDER-MASK-OPENING-COVERAGE",Layer:copper.Name,Message:fmt.Sprintf("%d 个正极性铜焊盘未找到同心阻焊开窗；可能为盖油焊盘，也可能是缺失开窗，当前不作通过判定",missingOpeningCount)})
 		}
 	}
 	return findings
