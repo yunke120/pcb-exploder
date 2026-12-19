@@ -99,8 +99,9 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 	var profile *ViewBox
 	var profileContours []OdbContour
 	profileGeometryIncomplete := false
+	profileText := ""
 	if hasProfile {
-		profileText := decodeText(profileEntry.Bytes)
+		profileText = decodeText(profileEntry.Bytes)
 		if vb, ok := parseProfile(profileText); ok { profile = &vb }
 		profileContours, profileGeometryIncomplete = parseProfileContours(profileText)
 	}
@@ -179,7 +180,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			continue
 		}
 		if profileGeometryIncomplete {
-			layer.CopperGeometryError = "step profile 轮廓不完整或包含不支持的结构"
+			layer.CopperGeometryError = fmt.Sprintf("step profile 轮廓不完整或包含不支持的结构（bytes=%d, surfaceRecords=%d）", len(profileText), strings.Count(profileText, "\nS "))
 			continue
 		}
 		region, err := ReconstructCopperRegion(*layer, profileContours)
