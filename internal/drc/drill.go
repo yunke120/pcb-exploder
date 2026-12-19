@@ -24,7 +24,11 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 	sort.Slice(copper,func(i,j int)bool{return copper[i].row<copper[j].row})
 	findings:=make([]Finding,0)
 	for _,drill:=range design.Layers {
-		if !strings.EqualFold(drill.Type,"DRILL") || strings.EqualFold(drill.AddType,"BACKDRILL") { continue }
+		if !strings.EqualFold(drill.Type,"DRILL") { continue }
+		if strings.EqualFold(drill.AddType,"BACKDRILL") {
+			findings=append(findings,Finding{ID:"DRC-DRILL-BACKDRILL-"+drill.Name,Severity:"warning",Rule:"PCB-BACKDRILL-CHECK-UNSUPPORTED",Layer:drill.Name,Message:"BACKDRILL 已识别，但残桩长度与反钻深度规则尚未实现"})
+			continue
+		}
 		span,ok:=drillSpan(drill,copper)
 		if !ok {
 			findings=append(findings,Finding{ID:"DRC-DRILL-SPAN-"+drill.Name,Severity:"warning",Rule:"PCB-DRILL-SPAN-UNSUPPORTED",Layer:drill.Name,Message:"无法根据 START_NAME/END_NAME 确定钻孔跨层范围，本层钻孔间距检查已跳过"})
@@ -43,13 +47,16 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 				continue
 			}
 			holeNets:=map[string]bool{}
-			matchedPads:=map[string]map[int]bool{}
+				matchedPads:=map[string]map[int]bool{}
+				matchedPadCount:=0
 			if typ=="plated" {
 				for _,cl:=range span {
+					if strings.EqualFold(strings.TrimSpace(cl.layer.Polarity),"NEGATIVE") { continue }
 					for fi,pad:=range cl.layer.Features {
 						if !isMatchingCopperPad(pad,hole) { continue }
 						if matchedPads[strings.ToLower(cl.layer.Name)]==nil { matchedPads[strings.ToLower(cl.layer.Name)]=map[int]bool{} }
 						matchedPads[strings.ToLower(cl.layer.Name)][fi]=true
+						matchedPadCount++
 						for _,name:=range featureNetNames(cl.layer,fi) { holeNets[name]=true }
 						if rules.MinAnnularRingMM>0 {
 							padDia,found:=symbolDiameter(cl.layer.Symbols,pad.Symbol)
@@ -64,6 +71,9 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 						}
 					}
 				}
+				if rules.MinAnnularRingMM>0 && matchedPadCount==0 {
+					findings=append(findings,Finding{ID:fmt.Sprintf("DRC-ANNULAR-COVERAGE-%s-%d",drill.Name,holeIndex),Severity:"warning",Rule:"PCB-ANNULAR-RING-COVERAGE",Layer:drill.Name,X:value(hole.X),Y:value(hole.Y),Message:"镀铜孔跨层范围内未找到同心正极性铜焊盘，无法计算孔环"})
+				}
 			}
 			if rules.MinDrillToCopperClearanceMM<=0 { continue }
 			if typ=="plated" && len(holeNets)==0 {
@@ -73,7 +83,10 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			for _,cl:=range span {
 				layer:=cl.layer
 				if strings.EqualFold(strings.TrimSpace(layer.Polarity),"NEGATIVE") {
-					if typ=="plated" { continue } // Plane net ownership is not resolved yet.
+					if typ=="plated" {
+						findings=append(findings,Finding{ID:"DRC-DRILL-PTH-NEGATIVE-"+drill.Name+"-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"负极性铜区网络归属尚未解析，镀铜孔到该层的异网间距检查已跳过"})
+						continue
+					}
 					if !layer.CopperGeometryReconstructed {
 						findings=append(findings,Finding{ID:"DRC-DRILL-NEGATIVE-"+drill.Name+"-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"负极性层铜区未重建，无法执行非镀铜孔到铜间距检查"})
 						continue
@@ -155,8 +168,8 @@ func featureNetNames(layer *odb.OdbLayer,index int) []string {
 		contains:=false
 		for _,idx:=range net.PrimitiveIdxs { if idx==index { contains=true; break } }
 		if !contains { continue }
-		candidates:=[]string{net.Name}
-		if net.Conflict { candidates=net.ConflictNetNames }
+		candidates:=[]string{}
+		if net.Conflict { candidates=net.ConflictNetNames } else if net.Explicit { candidates=[]string{net.Name} }
 		for _,name:=range candidates { if name!="" && !seen[name] { seen[name]=true; out=append(out,name) } }
 	}
 	return out

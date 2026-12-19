@@ -208,7 +208,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 
 func isMatrixCopper(t string) bool {
 	switch strings.ToUpper(t) {
-	case "SIGNAL", "POWER_GROUND", "MIXED":
+	case "SIGNAL", "POWER_GROUND", "MIXED", "PLANE":
 		return true
 	}
 	return false
