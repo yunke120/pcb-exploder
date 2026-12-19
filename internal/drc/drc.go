@@ -499,6 +499,28 @@ func polygonContains(contours [][][2]float64, x,y float64) bool {
 	for _,poly:=range contours { if pointInPolygon(poly,x,y) { inside=!inside } }
 	return inside
 }
+func contourInteriorPoint(poly [][2]float64) ([2]float64, bool) {
+	if len(poly) < 3 { return [2]float64{}, false }
+	minX, minY, maxX, maxY := poly[0][0], poly[0][1], poly[0][0], poly[0][1]
+	for _, p := range poly[1:] {
+		minX = math.Min(minX, p[0]); minY = math.Min(minY, p[1])
+		maxX = math.Max(maxX, p[0]); maxY = math.Max(maxY, p[1])
+	}
+	span := math.Max(maxX-minX, maxY-minY)
+	for i, a := range poly {
+		b := poly[(i+1)%len(poly)]
+		dx, dy := b[0]-a[0], b[1]-a[1]
+		length := math.Hypot(dx, dy)
+		if length == 0 { continue }
+		eps := math.Min(length*0.1, math.Max(1e-9, span*1e-7))
+		mx, my := (a[0]+b[0])/2, (a[1]+b[1])/2
+		candidates := [][2]float64{{mx-dy/length*eps, my+dx/length*eps}, {mx+dy/length*eps, my-dx/length*eps}}
+		for _, candidate := range candidates { if pointInPolygon(poly, candidate[0], candidate[1]) { return candidate, true } }
+		_ = i
+	}
+	return [2]float64{}, false
+}
+
 func pointInPolygon(poly [][2]float64,x,y float64) bool {
 	inside:=false
 	for i,j:=0,len(poly)-1;i<len(poly);j,i=i,i+1 {
@@ -514,10 +536,10 @@ func polygonPolygonDistance(a,b [][][2]float64) (float64,float64,float64) {
 			d,x,y:=segmentPairDistance(p,q,r,z); if d<best { best,bx,by=d,x,y }
 		} }
 	} }
-	// Probe vertices from every contour, but only count points that are inside
-	// the complete even-odd copper region of the source polygon.
-	for _, contour := range a { for _, p := range contour { if polygonContains(a,p[0],p[1]) && polygonContains(b,p[0],p[1]) { return 0,p[0],p[1] } } }
-	for _, contour := range b { for _, p := range contour { if polygonContains(b,p[0],p[1]) && polygonContains(a,p[0],p[1]) { return 0,p[0],p[1] } } }
+	// Probe a point just inside each contour (not on its boundary). This avoids
+	// treating hole boundaries as copper while still detecting fully nested islands.
+	for _, contour := range a { if p, ok := contourInteriorPoint(contour); ok && polygonContains(a,p[0],p[1]) && polygonContains(b,p[0],p[1]) { return 0,p[0],p[1] } }
+	for _, contour := range b { if p, ok := contourInteriorPoint(contour); ok && polygonContains(b,p[0],p[1]) && polygonContains(a,p[0],p[1]) { return 0,p[0],p[1] } }
 	return best,bx,by
 }
 func polygonSegmentDistance(contours [][][2]float64, ax,ay,bx,by,radius float64) (float64,float64,float64) {

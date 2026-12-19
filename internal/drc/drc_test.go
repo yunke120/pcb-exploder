@@ -434,3 +434,19 @@ func TestSurfaceCopperContoursUsesAllNestedRingsWithEvenOddFill(t *testing.T) {
 	if !polygonContains(contours, 5, 5) { t.Fatal("nested island inside hole should contain copper") }
 	if !polygonContains(contours, 21, 1) { t.Fatal("second independent island should contain copper") }
 }
+
+func TestPolygonPolygonDistanceDetectsNestedCopperButNotHole(t *testing.T) {
+	surface := [][][2]float64{
+		{{0,0},{10,0},{10,10},{0,10}},
+		{{2,2},{8,2},{8,8},{2,8}},
+		{{4,4},{6,4},{6,6},{4,6}},
+	}
+	insideNestedIsland := [][][2]float64{{{4.5,4.5},{5.5,4.5},{5.5,5.5},{4.5,5.5}}}
+	if dist, _, _ := polygonPolygonDistance(surface, insideNestedIsland); dist != 0 {
+		t.Fatalf("nested copper island overlap should be zero, got %g", dist)
+	}
+	insideHole := [][][2]float64{{{3,3},{3.5,3},{3.5,3.5},{3,3.5}}}
+	if dist, _, _ := polygonPolygonDistance(surface, insideHole); dist <= 0 {
+		t.Fatalf("copper wholly inside a hole must not overlap, got %g", dist)
+	}
+}
