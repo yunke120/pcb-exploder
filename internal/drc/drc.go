@@ -79,6 +79,7 @@ type primitive struct {
 	kind string
 	x1, y1, x2, y2 float64
 	r float64
+	contours [][][2]float64
 }
 
 func Run(design *odb.OdbDesign, rules Rules) Report {
@@ -112,9 +113,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		prims := buildPrimitives(&layer)
 		report.Findings = append(report.Findings, unsupportedGeometryFindings(&layer)...)
 		// Sort by copper bounding-box min-X to prune distant clearance candidates.
-		sort.Slice(prims, func(i, j int) bool {
-			return math.Min(prims[i].x1, prims[i].x2)-prims[i].r < math.Min(prims[j].x1, prims[j].x2)-prims[j].r
-		})
+		sort.Slice(prims, func(i, j int) bool { return primitiveMinX(prims[i]) < primitiveMinX(prims[j]) })
 		maxTrackWidth := rules.MinTrackWidthMM
 		for _, netRule := range rules.NetRules { maxTrackWidth = math.Max(maxTrackWidth, netRule.MinTrackWidthMM) }
 		for _, classRule := range rules.NetClasses { maxTrackWidth = math.Max(maxTrackWidth, classRule.MinTrackWidthMM) }
@@ -138,14 +137,14 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			for i := 0; i < len(prims); i++ {
 				for j := i+1; j < len(prims); j++ {
 					a, b := prims[i], prims[j]
-					aMaxX := math.Max(a.x1, a.x2) + a.r
-					bMinX := math.Min(b.x1, b.x2) - b.r
+					aMaxX := primitiveMaxX(a)
+					bMinX := primitiveMinX(b)
 					if bMinX > aMaxX+maxClearance { break }
 					if a.net == "" || b.net == "" || a.net == b.net { continue }
 					required := clearanceRequirement(a.net, b.net, rules)
 					if required <= 0 { continue }
-					aMinY, aMaxY := math.Min(a.y1, a.y2)-a.r, math.Max(a.y1, a.y2)+a.r
-					bMinY, bMaxY := math.Min(b.y1, b.y2)-b.r, math.Max(b.y1, b.y2)+b.r
+					aMinY, aMaxY := primitiveMinY(a), primitiveMaxY(a)
+					bMinY, bMaxY := primitiveMinY(b), primitiveMaxY(b)
 					if bMinY > aMaxY+required || aMinY > bMaxY+required { continue }
 					d, x, y := primitiveDistance(a, b)
 					if d+1e-9 < required {
@@ -277,10 +276,11 @@ func buildPrimitives(layer *odb.OdbLayer) []primitive {
 		if r <= 0 || math.IsNaN(r) || math.IsInf(r, 0) { continue }
 		switch f.Kind {
 		case "pad":
-			// Only round/donut pads are represented exactly by this circular primitive.
-			// Rectangular/oval/rotated pads are excluded until transformed outlines are evaluated.
-			if (s.Kind == "round" || s.Kind == "donut") && f.X != nil && f.Y != nil {
-				out = append(out, primitive{index:i, net:netByIndex[i], kind:"pad", x1:*f.X, y1:*f.Y, x2:*f.X, y2:*f.Y, r:r})
+			if f.X != nil && f.Y != nil {
+				contours := odb.PadCopperContours(f, s)
+				if len(contours) > 0 {
+					out = append(out, primitive{index:i, net:netByIndex[i], kind:"pad", x1:*f.X, y1:*f.Y, x2:*f.X, y2:*f.Y, r:r, contours:contours})
+				}
 			}
 		case "line":
 			if f.X1 != nil && f.Y1 != nil && f.X2 != nil && f.Y2 != nil {
@@ -292,6 +292,9 @@ func buildPrimitives(layer *odb.OdbLayer) []primitive {
 }
 
 func primitiveDistance(a, b primitive) (float64, float64, float64) {
+	if len(a.contours) > 0 && len(b.contours) > 0 { return polygonPolygonDistance(a.contours, b.contours) }
+	if len(a.contours) > 0 { return polygonSegmentDistance(a.contours, b.x1, b.y1, b.x2, b.y2, b.r) }
+	if len(b.contours) > 0 { return polygonSegmentDistance(b.contours, a.x1, a.y1, a.x2, a.y2, a.r) }
 	p, q := segmentClosest(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)
 	d := math.Hypot(q[0]-p[0], q[1]-p[1]) - a.r - b.r
 	if d < 0 { d = 0 }
@@ -353,7 +356,7 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 			sym, ok := layer.Symbols[f.Symbol]
 			if !ok {
 				reason = "焊盘引用了缺失的符号定义"
-			} else if sym.Kind != "round" && sym.Kind != "donut" {
+			} else if !supportedPadSymbol(sym.Kind) {
 				reason = fmt.Sprintf("%s 焊盘尚未纳入间距几何计算", sym.Kind)
 			}
 		case "arc":
@@ -372,4 +375,64 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 		})
 	}
 	return findings
+}
+
+func supportedPadSymbol(kind string) bool {
+	switch kind { case "round", "unknown", "donut", "oval", "oct", "square", "rect": return true }
+	return false
+}
+
+func primitiveMinX(p primitive) float64 {
+	if len(p.contours)==0 { return math.Min(p.x1,p.x2)-p.r }
+	v:=math.Inf(1); for _,c:=range p.contours { for _,q:=range c { v=math.Min(v,q[0]) } }; return v
+}
+func primitiveMaxX(p primitive) float64 {
+	if len(p.contours)==0 { return math.Max(p.x1,p.x2)+p.r }
+	v:=math.Inf(-1); for _,c:=range p.contours { for _,q:=range c { v=math.Max(v,q[0]) } }; return v
+}
+func primitiveMinY(p primitive) float64 {
+	if len(p.contours)==0 { return math.Min(p.y1,p.y2)-p.r }
+	v:=math.Inf(1); for _,c:=range p.contours { for _,q:=range c { v=math.Min(v,q[1]) } }; return v
+}
+func primitiveMaxY(p primitive) float64 {
+	if len(p.contours)==0 { return math.Max(p.y1,p.y2)+p.r }
+	v:=math.Inf(-1); for _,c:=range p.contours { for _,q:=range c { v=math.Max(v,q[1]) } }; return v
+}
+func polygonContains(contours [][][2]float64, x,y float64) bool {
+	inside:=false
+	for _,poly:=range contours { if pointInPolygon(poly,x,y) { inside=!inside } }
+	return inside
+}
+func pointInPolygon(poly [][2]float64,x,y float64) bool {
+	inside:=false
+	for i,j:=0,len(poly)-1;i<len(poly);j,i=i,i+1 {
+		a,b:=poly[i],poly[j]
+		if (a[1]>y)!=(b[1]>y) && x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0] { inside=!inside }
+	}
+	return inside
+}
+func polygonPolygonDistance(a,b [][][2]float64) (float64,float64,float64) {
+	best:=math.Inf(1); var bx,by float64
+	for _,pa:=range a { for i,p:=range pa { q:=pa[(i+1)%len(pa)]
+		for _,pb:=range b { for j,r:=range pb { z:=pb[(j+1)%len(pb)]
+			d,x,y:=segmentPairDistance(p,q,r,z); if d<best { best,bx,by=d,x,y }
+		} }
+	} }
+	for _,poly:=range a { for _,p:=range poly { if polygonContains(b,p[0],p[1]) { return 0,p[0],p[1] } } }
+	for _,poly:=range b { for _,p:=range poly { if polygonContains(a,p[0],p[1]) { return 0,p[0],p[1] } } }
+	return best,bx,by
+}
+func polygonSegmentDistance(contours [][][2]float64, ax,ay,bx,by,radius float64) (float64,float64,float64) {
+	if polygonContains(contours,ax,ay) || polygonContains(contours,bx,by) || polygonContains(contours,(ax+bx)/2,(ay+by)/2) { return 0,(ax+bx)/2,(ay+by)/2 }
+	best:=math.Inf(1); var px,py float64
+	for _,poly:=range contours { for i,p:=range poly { q:=poly[(i+1)%len(poly)]
+		d,x,y:=segmentPairDistance([2]float64{ax,ay},[2]float64{bx,by},p,q)
+		if d<best { best,px,py=d,x,y }
+	} }
+	best-=radius; if best<0 { best=0 }
+	return best,px,py
+}
+func segmentPairDistance(a,b,c,d [2]float64) (float64,float64,float64) {
+	p,q:=segmentClosest(a[0],a[1],b[0],b[1],c[0],c[1],d[0],d[1])
+	return math.Hypot(q[0]-p[0],q[1]-p[1]),(p[0]+q[0])/2,(p[1]+q[1])/2
 }

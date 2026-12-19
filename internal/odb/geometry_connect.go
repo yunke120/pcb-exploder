@@ -154,3 +154,19 @@ func segmentTouchesSurfaceWithRadius(f *OdbFeature,ax,ay,bx,by,radius float64) b
 	check:=func(poly [][]float64) bool { if len(poly)<2 { return false }; for i:=range poly { j:=(i+1)%len(poly); if segmentDistance(ax,ay,bx,by,poly[i][0],poly[i][1],poly[j][0],poly[j][1])<=radius+1e-9 { return true } }; return false }
 	if check(f.Poly) { return true }; for _,h:=range f.Holes { if check(h) { return true } }; return false
 }
+
+ // PadCopperContours returns transformed pad copper contours in board coordinates.
+ // The first contour is the outer boundary; subsequent contours represent holes.
+ func PadCopperContours(pad OdbFeature, sym OdbSymbol) [][][2]float64 {
+   if pad.X == nil || pad.Y == nil { return nil }
+   local := padContours(sym)
+   out := make([][][2]float64, len(local))
+   for i, poly := range local {
+     out[i] = make([][2]float64, len(poly))
+     for j, p := range poly {
+       x, y := transformPadPoint(p, pad, sym)
+       out[i][j] = [2]float64{x, y}
+     }
+   }
+   return out
+ }

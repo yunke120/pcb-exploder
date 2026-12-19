@@ -154,3 +154,44 @@ func TestRunWarnsForCopperGeometryNotCoveredByClearanceEngine(t *testing.T) {
 		}
 	}
 }
+
+func TestPolygonPadClearanceUsesRotatedCopperOutline(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "HV", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "GND", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	rot := 45.0
+	layer := odb.OdbLayer{
+		Name: "TOP",
+		Symbols: map[int]odb.OdbSymbol{1: {Kind: "rect", W: 2, H: 0.2}},
+		Features: []odb.OdbFeature{
+			{Kind: "pad", Symbol: 1, Polarity: "P", X: ptr(0), Y: ptr(0), Rotation: &rot},
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0.5), X2: ptr(1), Y2: ptr(0.5)},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test", MinClearanceMM: 0.1})
+	found := false
+	for _, f := range report.Findings { if f.Rule == "PCB-MIN-COPPER-CLEARANCE" { found=true } }
+	if !found { t.Fatalf("expected rotated rectangular pad clearance violation, got %+v", report.Findings) }
+	for _, f := range report.Findings { if f.Rule == "DRC-GEOMETRY-UNSUPPORTED" { t.Fatalf("supported pad should not be reported unsupported: %+v", f) } }
+}
+
+func TestOvalPadCopperOutlineClearance(t *testing.T) {
+	nets := []odb.Net{
+		{ID: 1, Name: "A", Explicit: true, PrimitiveIdxs: []int{0}},
+		{ID: 2, Name: "B", Explicit: true, PrimitiveIdxs: []int{1}},
+	}
+	layer := odb.OdbLayer{
+		Name: "TOP",
+		Symbols: map[int]odb.OdbSymbol{1: {Kind: "oval", W: 2, H: 0.4}},
+		Features: []odb.OdbFeature{
+			{Kind: "pad", Symbol: 1, Polarity: "P", X: ptr(0), Y: ptr(0)},
+			{Kind: "line", Symbol: 1, Polarity: "P", X1: ptr(0), Y1: ptr(0.25), X2: ptr(1), Y2: ptr(0.25)},
+		},
+		Nets: &nets,
+	}
+	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{Name: "test", MinClearanceMM: 0.1})
+	for _, f := range report.Findings { if f.Rule == "PCB-MIN-COPPER-CLEARANCE" { return } }
+	t.Fatalf("expected oval pad clearance violation, got %+v", report.Findings)
+}
