@@ -1,0 +1,57 @@
+package drc
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"pcb-exploder/internal/odb"
+)
+
+type drillHoleRecord struct {
+	layer string
+	index int
+	x,y,diameter float64
+	span map[string]bool
+}
+
+func drillDrillFindings(design *odb.OdbDesign,rules Rules) []Finding {
+	copper:=make([]drillCopperLayer,0)
+	for i:=range design.Layers {
+		layer:=&design.Layers[i]
+		if isCopperMatrixType(layer.Type) && layer.Row!=nil { copper=append(copper,drillCopperLayer{layer:layer,row:*layer.Row}) }
+	}
+	sort.Slice(copper,func(i,j int)bool{return copper[i].row<copper[j].row})
+	holes:=make([]drillHoleRecord,0)
+	findings:=make([]Finding,0)
+	for _,layer:=range design.Layers {
+		if !strings.EqualFold(layer.Type,"DRILL") || strings.EqualFold(layer.AddType,"BACKDRILL") { continue }
+		span,ok:=drillSpan(layer,copper)
+		if !ok {
+			findings=append(findings,Finding{ID:"DRC-DRILL-DRILL-SPAN-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-SPAN-UNSUPPORTED",Layer:layer.Name,Message:"无法确定钻孔跨层范围，跳过孔到孔间距检查"})
+			continue
+		}
+		spanSet:=map[string]bool{}
+		for _,cl:=range span { spanSet[strings.ToLower(cl.layer.Name)]=true }
+		for i,hole:=range layer.Features {
+			if hole.Kind!="pad" || hole.X==nil || hole.Y==nil || normalizeDrillType(hole.DrillType)=="" { continue }
+			dia,valid:=symbolDiameter(layer.Symbols,hole.Symbol)
+			if !valid { continue }
+			holes=append(holes,drillHoleRecord{layer:layer.Name,index:i,x:*hole.X,y:*hole.Y,diameter:dia,span:spanSet})
+		}
+	}
+	for i:=0;i<len(holes);i++ {
+		for j:=i+1;j<len(holes);j++ {
+			a,b:=holes[i],holes[j]
+			if math.Hypot(a.x-b.x,a.y-b.y)<=0.02 { continue } // Same XY location is a stepped/multi-process hole.
+			overlaps:=false
+			for name:=range a.span { if b.span[name] { overlaps=true; break } }
+			if !overlaps { continue }
+			d:=math.Max(0,math.Hypot(a.x-b.x,a.y-b.y)-(a.diameter+b.diameter)/2)
+			if d+1e-9<rules.MinDrillToDrillClearanceMM {
+				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-DRILL-DRILL-%s-%d-%s-%d",a.layer,a.index,b.layer,b.index),Severity:"error",Rule:"PCB-MIN-DRILL-TO-DRILL-CLEARANCE",Layer:a.layer,Message:fmt.Sprintf("钻孔 %s 与 %s 的边到边间距 %.4f mm 小于规则要求 %.4f mm",a.layer,b.layer,d,rules.MinDrillToDrillClearanceMM),X:(a.x+b.x)/2,Y:(a.y+b.y)/2,ActualMM:d,RequiredMM:rules.MinDrillToDrillClearanceMM})
+			}
+		}
+	}
+	return findings
+}
