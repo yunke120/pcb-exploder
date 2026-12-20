@@ -84,7 +84,7 @@ func parseSymbol(def string) OdbSymbol {
 
 	// Standard ODB++ thermal symbols. Do not collapse these into a round/rect
 	// approximation: the spoke gaps determine the actual electrical copper shape.
-	if thermal, ok := parseThermalSymbol(s); ok {
+	if thermal, ok := parseThermalSymbolScale(s, milToMm); ok {
 		return withRot(thermal)
 	}
 
@@ -143,41 +143,80 @@ func parseSymbol(def string) OdbSymbol {
 
 // parseThermalSymbol decodes standard ODB++ thermal symbol parameters.
 // ODB++ dimensions are expressed in mil; angles and spoke counts are unitless.
-func parseThermalSymbol(name string) (OdbSymbol, bool) {
-	lower := strings.ToLower(name)
-	prefixes := []string{"rc_ths", "rc_tho", "sr_ths", "s_ths", "s_tho", "s_thr", "o_ths", "thr", "ths"}
-	prefix := ""
-	for _, candidate := range prefixes {
-		if strings.HasPrefix(lower, candidate) { prefix = candidate; break }
+
+func parseSymbolWithScale(def string, defaultScale float64) OdbSymbol {
+	fields:=strings.Fields(strings.TrimSpace(def))
+	if len(fields)==0 { return parseSymbol(def) }
+	name:=fields[0]
+	scale:=defaultScale
+	if len(fields)>1 {
+		switch strings.ToUpper(fields[1]) {
+		case "I": scale=milToMm
+		case "M": scale=micronToMm
+		}
 	}
-	if prefix == "" { return OdbSymbol{}, false }
-	parts := strings.Split(strings.TrimPrefix(lower, prefix), "x")
-	if len(parts) < 5 { return OdbSymbol{}, false }
-	values := make([]float64, len(parts))
-	for i, part := range parts {
-		v, ok := jsParseFloat(part)
-		if !ok || math.IsNaN(v) || math.IsInf(v, 0) { return OdbSymbol{}, false }
-		values[i] = v
-	}
-	width, height := values[0]*milToMm, values[0]*milToMm
-	if prefix == "rc_ths" || prefix == "rc_tho" || prefix == "o_ths" || prefix == "oblong_ths" {
-		height = values[1]*milToMm
-	}
-	const angleIndex, spokeIndex, gapIndex = 2, 3, 4
-	if width <= 0 || height <= 0 || values[spokeIndex] < 1 || values[spokeIndex] > 16 || math.Trunc(values[spokeIndex]) != values[spokeIndex] { return OdbSymbol{}, false }
-	spokes := int(values[spokeIndex])
-	gap := values[gapIndex]*milToMm
-	if gap <= 0 { return OdbSymbol{}, false }
-	sym := OdbSymbol{Kind:"thermal",W:width,H:height,ThermalStyle:prefix,ThermalAngle:values[angleIndex],ThermalSpokes:spokes,ThermalGap:gap}
-	if prefix == "thr" || prefix == "ths" || prefix == "s_ths" || prefix == "s_tho" || prefix == "s_thr" || prefix == "sr_ths" {
-		sym.Inner = f64(values[1]*milToMm)
-	}
-	if prefix == "rc_ths" || prefix == "rc_tho" {
-		if len(values) > 5 { sym.ThermalAirGap = values[5]*milToMm }
-	}
-	if prefix == "o_ths" || prefix == "oblong_ths" {
-		if len(values) > 5 { sym.ThermalLineWidth = values[5]*milToMm }
-	}
-	return sym, true
+	if thermal,ok:=parseThermalSymbolScale(name,scale); ok { return thermal }
+	// Parse the same standard symbol grammar with the selected dimensional unit.
+	return parseSymbolWithScaleBase(name,scale)
 }
 
+func parseSymbolWithScaleBase(def string, scale float64) OdbSymbol {
+	s:=strings.TrimSpace(def)
+	rot:=0.0
+	if m:=reSymRot.FindStringSubmatch(s); m!=nil { if angle,ok:=jsParseFloat(m[2]); ok && reBase.MatchString(m[1]) { s=m[1]; rot=jsMod(jsMod(angle,360)+360,360) } }
+	withRot:=func(sym OdbSymbol) OdbSymbol { if rot!=0 { sym.Rot=f64(rot) }; return sym }
+	if m:=reRect.FindStringSubmatch(s); m!=nil { r:=0.0; if m[3]!="" { r=pf(m[3])*scale }; return withRot(OdbSymbol{Kind:"rect",W:pf(m[1])*scale,H:pf(m[2])*scale,R:f64(r)}) }
+	if m:=reSquare.FindStringSubmatch(s); m!=nil { w:=pf(m[1])*scale; h:=w; if m[2]!="" { h=pf(m[2])*scale }; return withRot(OdbSymbol{Kind:"square",W:w,H:h}) }
+	if m:=reOval.FindStringSubmatch(s); m!=nil { return withRot(OdbSymbol{Kind:"oval",W:pf(m[1])*scale,H:pf(m[2])*scale}) }
+	if m:=reOct.FindStringSubmatch(s); m!=nil { return withRot(OdbSymbol{Kind:"oct",W:pf(m[1])*scale,H:pf(m[2])*scale}) }
+	if m:=reDonut.FindStringSubmatch(s); m!=nil { d:=pf(m[1])*scale; inner:=d*0.5; if m[2]!="" { inner=pf(m[2])*scale }; return withRot(OdbSymbol{Kind:"donut",W:d,H:d,D:f64(d),Inner:f64(inner)}) }
+	if m:=reRound.FindStringSubmatch(s); m!=nil { d:=pf(m[1])*scale; return withRot(OdbSymbol{Kind:"round",W:d,H:d,D:f64(d)}) }
+	d:=1.0; if m:=reAnyNum.FindString(s); m!="" { d=pf(m)*scale }; return withRot(OdbSymbol{Kind:"unknown",W:d,H:d,D:f64(d)})
+}
+
+func parseThermalSymbol(name string) (OdbSymbol, bool) { return parseThermalSymbolScale(name, milToMm) }
+
+func parseThermalSymbolScale(name string, unitScale float64) (OdbSymbol, bool) {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	prefixes := []string{"oblong_ths", "rc_ths", "rc_tho", "sr_ths", "s_ths", "s_tho", "s_thr", "o_ths", "thr", "ths"}
+	prefix := ""
+	for _, candidate := range prefixes { if strings.HasPrefix(lower, candidate) { prefix = candidate; break } }
+	if prefix == "" || unitScale <= 0 { return OdbSymbol{}, false }
+	parts := strings.Split(strings.TrimPrefix(lower, prefix), "x")
+	if len(parts) < 5 { return OdbSymbol{}, false }
+	parse := func(raw string) (float64,bool) {
+		raw = strings.TrimSpace(raw)
+		raw = strings.TrimPrefix(raw, "r")
+		v,ok:=jsParseFloat(raw)
+		return v,ok && !math.IsNaN(v) && !math.IsInf(v,0)
+	}
+	values:=make([]float64,len(parts))
+	for i,p:=range parts { v,ok:=parse(p); if !ok { values[i]=math.NaN(); continue }; values[i]=v }
+	// Thermal families have different dimensional parameter orders. Preserve
+	// the raw family and only accept parameter layouts defined by the spec.
+	width,height:=values[0]*unitScale,values[0]*unitScale
+	angleIndex,spokeIndex,gapIndex:=2,3,4
+	switch prefix {
+	case "thr","ths","s_ths","s_tho","s_thr","sr_ths":
+		if len(values)<5 || math.IsNaN(values[1]) { return OdbSymbol{},false }
+		if prefix=="s_ths" || prefix=="s_tho" || prefix=="s_thr" || prefix=="sr_ths" { height=width }
+	case "rc_ths","rc_tho","o_ths","oblong_ths":
+		if len(values)<6 || math.IsNaN(values[1]) { return OdbSymbol{},false }
+		height=values[1]*unitScale
+	}
+	if width<=0 || height<=0 || math.IsNaN(values[angleIndex]) || values[spokeIndex]<1 || values[spokeIndex]>16 || math.Trunc(values[spokeIndex])!=values[spokeIndex] || values[gapIndex]<=0 { return OdbSymbol{},false }
+	spokes:=int(values[spokeIndex])
+	sym:=OdbSymbol{Kind:"thermal",W:width,H:height,ThermalStyle:prefix,ThermalAngle:values[angleIndex],ThermalSpokes:spokes,ThermalGap:values[gapIndex]*unitScale}
+	if prefix=="thr" || prefix=="ths" || prefix=="s_ths" || prefix=="s_tho" || prefix=="s_thr" || prefix=="sr_ths" { sym.Inner=f64(values[1]*unitScale) }
+	if prefix=="rc_ths" || prefix=="rc_tho" { sym.ThermalAirGap=values[5]*unitScale }
+	if prefix=="o_ths" || prefix=="oblong_ths" { sym.ThermalLineWidth=values[5]*unitScale }
+	// Rounded thermal variants append xr<radius>[x<corners>].
+	for i,p:=range parts {
+		if strings.HasPrefix(p,"r") {
+			if radius,ok:=parse(p); ok && radius>0 { sym.ThermalCornerRadius=radius*unitScale }
+			if i+1<len(parts) { sym.ThermalCorners=parts[i+1] }
+		}
+	}
+	if prefix=="oblong_ths" && len(parts)>6 { sym.ThermalCornerStyle=parts[6] }
+	return sym,true
+}
