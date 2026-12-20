@@ -197,7 +197,7 @@ ODB++ Surface 解析保留每条 `OB` 轮廓的岛/孔类型，支持多岛、�
 钻孔几何检查覆盖圆形 pad、直线槽和弧形槽；孔到孔按 Z 跨层范围重叠关系计算边界间距。镀铜槽孔的局部孔环通过 EDA `FID H` 与同网络铜焊盘几何匹配。镀铜槽孔现已进入跨层 Via 电气连接图；BACKDRILL 残桩长度仍未实现。
 
  
-网络类别中的 `minCreepageMm` 已接入外层铜的板面路径下界筛查：在 step profile 完整时，以焊盘/走线/铺铜边界最近点为端点，使用板框轮廓和内部槽孔约束求解表面最短路径；当该路径下界低于配置要求时输出 `PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND` warning。该值仍是保守下界：当前没有把其他铜区、阻焊/涂覆、材料组、污染等级和海拔纳入表面模型，也不自动推导 IEC 绝缘限值；没有完整板框或端点无法提取时不会判定通过。内部铜层不执行表面爬电检查。 爬电 finding 的 `path` 字段保存折点坐标，独立 DRC Web 页面会绘制路径缩略图并可展开查看坐标；ODB JSON 同时传递 `profileContours` 与 `profileGeometryIncomplete`，确保 Web DRC 后端获得实际板框/槽孔几何。
+网络类别中的 `minCreepageMm` 已接入外层铜的保守爬电风险筛查：异网铜间欧氏直线距离是任何表面路径的下界；当该值低于配置要求时始终输出 `PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND` warning，不会因二维绕行估算较长而自动消除风险。若 step profile 完整，则以焊盘/走线/铺铜边界最近点为端点，计算受板框与内部槽孔约束的二维绕行路径估算，输出 `pathLengthMm` 和 `path` 折点坐标，仅供定位与复核。二维路径没有模拟槽壁/底面、其他铜障碍、阻焊/涂覆、材料组、污染等级和海拔，也不自动推导 IEC 绝缘限值；内部铜层不执行表面路径估算。独立 DRC Web 页面绘制路径缩略图并可展开查看坐标；ODB JSON 传递 `profileContours` 与 `profileGeometryIncomplete`，确保后端获得实际板框/槽孔几何。
 
  
 网络类别新增可选 `currentSizingModel: "IPC-2221"`。在同时配置设计电流、铜厚和允许温升时，系统会按外层/内层系数估算最小线宽，并与手工配置的最小线宽取较大值。该公式是 IPC-2221 经验曲线拟合，不是 IPC-2152 或热仿真；对高电流电源板只能作为初筛，仍需考虑邻近铜平面、板厚、散热、铜厚公差、过孔和实际电流分配。系数与公式参考 TI 设计指南和 KiCad PCB Calculator 文档。 
