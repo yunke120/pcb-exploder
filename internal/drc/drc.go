@@ -82,6 +82,8 @@ type Finding struct {
 	Y           float64 `json:"y,omitempty"`
 	ActualMM    float64 `json:"actualMm,omitempty"`
 	RequiredMM  float64 `json:"requiredMm,omitempty"`
+	ActualCount int `json:"actualCount,omitempty"`
+	RequiredCount int `json:"requiredCount,omitempty"`
 	PathLengthMM float64 `json:"pathLengthMm,omitempty"`
 	Path        [][2]float64 `json:"path,omitempty"`
 }
