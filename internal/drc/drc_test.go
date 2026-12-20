@@ -1094,3 +1094,14 @@ func TestPlatedViaConnectivityCoverageWarnsWhenLayerNetIsUnassigned(t *testing.T
 	for _,f:=range findings { if f.Rule=="PCB-VIA-NET-ATTRIBUTION-INCOMPLETE" { return } }
 	t.Fatalf("expected warning for a via layer without explicit net ownership: %+v",findings)
 }
+
+func TestIPC2221SizingUsesPerLayerCopperThicknessOverride(t *testing.T) {
+	class:=NetClassRule{DesignCurrentA:10,CopperThicknessUM:35,MaxTempRiseC:10,CurrentSizingModel:"IPC-2221",LayerCopperThicknessUM:map[string]float64{"top":70}}
+	top:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"}}
+	inner:=odb.OdbLayer{Name:"inner",Meta:odb.LayerMeta{Kind:"innerCopper"}}
+	rules:=Rules{NetClassAssignments:map[string]string{"PWR":"HIGH"},NetClasses:map[string]NetClassRule{"HIGH":class}}
+	topWidth,topModel:=trackWidthRequirement("PWR",&top,rules)
+	innerWidth,innerModel:=trackWidthRequirement("PWR",&inner,rules)
+	if topModel!="IPC-2221" || innerModel!="IPC-2221" { t.Fatalf("expected IPC-2221 sizing for both layers: %q %q",topModel,innerModel) }
+	if math.Abs(topWidth*2-innerWidth)>0.02 { t.Fatalf("70 um layer should require about half the width of 35 um layer: top %.4f inner %.4f",topWidth,innerWidth) }
+}
