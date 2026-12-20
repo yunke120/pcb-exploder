@@ -27,6 +27,7 @@ type Rules struct {
 	NetClassAssignments  map[string]string `json:"netClassAssignments,omitempty"`
 	NetClasses           map[string]NetClassRule `json:"netClasses,omitempty"`
 	ClearanceMatrix      map[string]map[string]float64 `json:"clearanceMatrix,omitempty"`
+	CreepageMatrix       map[string]map[string]float64 `json:"creepageMatrix,omitempty"`
 }
 
 type NetRule struct {
@@ -342,6 +343,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		trackRuleEnabled = trackRuleEnabled || classRule.MinTrackWidthMM > 0 || strings.EqualFold(classRule.CurrentSizingModel,"IPC-2221")
 		clearanceRuleEnabled = clearanceRuleEnabled || classRule.MinCopperClearanceMM > 0 || classRule.MinElectricalClearanceMM > 0 || classRule.MinCreepageMM > 0
 	}
+	for _,row:=range rules.CreepageMatrix { for _,value:=range row { clearanceRuleEnabled=clearanceRuleEnabled || value>0 } }
 	for netName, className := range rules.NetClassAssignments {
 		if _, ok := rules.NetClasses[className]; !ok {
 			report.Notes = append(report.Notes, fmt.Sprintf("网络 %s 指定了未定义的网络类别 %s", netName, className))
@@ -452,14 +454,20 @@ func clearanceRequirement(netA, netB string, rules Rules) float64 {
 
 
 func creepageRequirement(netA,netB string,rules Rules) float64 {
-	_,a:=netClassFor(netA,rules)
-	_,b:=netClassFor(netB,rules)
-	return math.Max(a.MinCreepageMM,b.MinCreepageMM)
+	classA,a:=netClassFor(netA,rules)
+	classB,b:=netClassFor(netB,rules)
+	required:=math.Max(a.MinCreepageMM,b.MinCreepageMM)
+	if classA!="" && classB!="" {
+		required=math.Max(required,rules.CreepageMatrix[classA][classB])
+		required=math.Max(required,rules.CreepageMatrix[classB][classA])
+	}
+	return required
 }
 
 func maximumCreepageRequirement(rules Rules) float64 {
 	maximum:=0.0
 	for _,classRule:=range rules.NetClasses { maximum=math.Max(maximum,classRule.MinCreepageMM) }
+	for _,row:=range rules.CreepageMatrix { for _,value:=range row { maximum=math.Max(maximum,value) } }
 	return maximum
 }
 
