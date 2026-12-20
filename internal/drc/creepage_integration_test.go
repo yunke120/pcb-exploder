@@ -1,6 +1,7 @@
 package drc
 
 import (
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
@@ -92,7 +93,12 @@ func TestReconstructedCopperCreepageOnlyAppliesToOuterLayers(t *testing.T) {
 	rules:=Rules{Name:"test",NetClassAssignments:map[string]string{"HV":"high","RETURN":"return"},NetClasses:map[string]NetClassRule{"high":{MinCreepageMM:0.3}}}
 	run:=func(kind string) Report {
 		layer:=odb.OdbLayer{Name:"COPPER",Meta:odb.LayerMeta{Kind:kind},Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:components}
-		return Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:profile},rules)
+		design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:profile}
+		raw,err:=json.Marshal(design)
+		if err!=nil { t.Fatal(err) }
+		var decoded odb.OdbDesign
+		if err:=json.Unmarshal(raw,&decoded); err!=nil { t.Fatal(err) }
+		return Run(&decoded,rules)
 	}
 	outer:=run("topCopper")
 	found:=false
