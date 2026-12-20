@@ -12,6 +12,11 @@ import (
 // viaCurrentFindings compares configured per-via continuous-current capacity with
 // the number of geometrically confirmed plated circular through vias on each net.
 // Capacity is a company-qualified input, never inferred from drill diameter.
+type viaCurrentCandidate struct {
+	link odb.ViaConnection
+	drillDiameterMM float64
+}
+
 func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 	if design == nil {
 		return nil
@@ -42,16 +47,28 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 				Rule: "PCB-VIA-CURRENT-CONFIG-INVALID", NetClassA: className,
 				Message: fmt.Sprintf("网络类别 %s 的 viaCurrentDeratingFactor 必须在 (0, 1] 范围内；当前值 %.4g，已跳过载流过孔数量判定", className, factor),
 			})
-		} else if classRule.DesignCurrentA <= 0 || math.IsNaN(classRule.DesignCurrentA) || math.IsInf(classRule.DesignCurrentA, 0) {
-			findings = append(findings, Finding{
-				ID: "DRC-VIA-CURRENT-DESIGN-CURRENT-" + className, Severity: "warning",
-				Rule: "PCB-VIA-CURRENT-CONFIG-INCOMPLETE", NetClassA: className,
-				Message: fmt.Sprintf("网络类别 %s 已配置单 Via 载流能力，但 designCurrentA 未设置为正数，无法计算并联过孔数量", className),
-			})
+		} else {
+			missing := []string{}
+			if classRule.DesignCurrentA <= 0 || math.IsNaN(classRule.DesignCurrentA) || math.IsInf(classRule.DesignCurrentA, 0) {
+				missing = append(missing, "designCurrentA")
+			}
+			if strings.TrimSpace(classRule.ViaCurrentQualification) == "" {
+				missing = append(missing, "viaCurrentQualification")
+			}
+			if classRule.ViaCurrentMinDrillDiameterMM <= 0 ||
+				classRule.ViaCurrentMaxDrillDiameterMM < classRule.ViaCurrentMinDrillDiameterMM {
+				missing = append(missing, "有效的 viaCurrentMinDrillDiameterMm/viaCurrentMaxDrillDiameterMm")
+			}
+			if len(missing) > 0 {
+				findings = append(findings, Finding{
+					ID: "DRC-VIA-CURRENT-CONFIG-INCOMPLETE-" + className, Severity: "warning",
+					Rule: "PCB-VIA-CURRENT-CONFIG-INCOMPLETE", NetClassA: className,
+					Message: fmt.Sprintf("网络类别 %s 的 Via 载流配置缺少或无效：%s；该类别不参与载流过孔数量判定", className, strings.Join(missing, ", ")),
+				})
+			}
 		}
 	}
-	counts := map[string]int{}
-	firstVia := map[string]odb.ViaConnection{}
+	candidates := map[string][]viaCurrentCandidate{}
 	seen := map[string]bool{}
 	for _, link := range design.ViaLinks {
 		layerSet := map[string]bool{}
@@ -69,7 +86,8 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 		}
 		seen[key] = true
 
-		if !hasCircularPlatedDrillFeature(design, link) {
+		drillDiameter, geometryOK := circularPlatedDrillDiameter(design, link)
+		if !geometryOK {
 			findings = append(findings, Finding{
 				ID: fmt.Sprintf("DRC-VIA-CURRENT-GEOMETRY-%d", len(findings)+1),
 				Severity: "warning", Rule: "PCB-VIA-CURRENT-GEOMETRY-UNSUPPORTED",
@@ -95,21 +113,22 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			continue
 		}
 		net := names[0]
-		counts[net]++
-		if _, ok := firstVia[net]; !ok {
-			firstVia[net] = link
-		}
+		candidates[net] = append(candidates[net], viaCurrentCandidate{link: link, drillDiameterMM: drillDiameter})
 	}
 
-	netNames := make([]string, 0, len(counts))
-	for net := range counts {
+	netNames := make([]string, 0, len(candidates))
+	for net := range candidates {
 		netNames = append(netNames, net)
 	}
 	sort.Strings(netNames)
 	for _, net := range netNames {
 		className := netClassName(net, rules)
 		classRule, ok := rules.NetClasses[className]
-		if !ok || classRule.ViaCurrentCapacityA <= 0 {
+		if !ok || classRule.ViaCurrentCapacityA <= 0 ||
+			strings.TrimSpace(classRule.ViaCurrentQualification) == "" ||
+			classRule.ViaCurrentMinDrillDiameterMM <= 0 ||
+			classRule.ViaCurrentMaxDrillDiameterMM < classRule.ViaCurrentMinDrillDiameterMM ||
+			classRule.DesignCurrentA <= 0 {
 			continue
 		}
 		factor := classRule.ViaCurrentDeratingFactor
@@ -125,18 +144,42 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			continue
 		}
 		required := int(math.Ceil(classRule.DesignCurrentA / allowance))
-		actual := counts[net]
+		actual := 0
+		var firstQualified odb.ViaConnection
+		for _, candidate := range candidates[net] {
+			if candidate.drillDiameterMM+1e-9 < classRule.ViaCurrentMinDrillDiameterMM ||
+				candidate.drillDiameterMM-1e-9 > classRule.ViaCurrentMaxDrillDiameterMM {
+				continue
+			}
+			actual++
+			if firstQualified.DrillLayer == "" {
+				firstQualified = candidate.link
+			}
+		}
+		if actual == 0 {
+			link := candidates[net][0].link
+			findings = append(findings, Finding{
+				ID: "DRC-VIA-CURRENT-QUALIFICATION-" + net, Severity: "warning",
+				Rule: "PCB-VIA-CURRENT-GEOMETRY-OUT-OF-QUALIFICATION",
+				Layer: link.DrillLayer, NetA: net, NetClassA: className, X: link.X, Y: link.Y,
+				Message: fmt.Sprintf("网络 %s 的已识别 Via 孔径均不在企业载流资格 %s 的孔径范围 %.3f–%.3f mm 内，未计入并联 Via 数量",
+					net, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM),
+			})
+		}
 		if actual >= required {
 			continue
 		}
-		link := firstVia[net]
+		link := firstQualified
+		if link.DrillLayer == "" {
+			link = candidates[net][0].link
+		}
 		findings = append(findings, Finding{
 			ID: fmt.Sprintf("DRC-VIA-CURRENT-COUNT-%s", net),
 			Severity: "error", Rule: "PCB-MIN-VIA-COUNT-FOR-CURRENT",
 			Layer: link.DrillLayer, NetA: net, NetClassA: className,
 			X: link.X, Y: link.Y, ActualCount: actual, RequiredCount: required,
-			Message: fmt.Sprintf("网络 %s 设计电流 %.3f A；企业标定单 Via 连续载流能力 %.3f A，降额系数 %.3f 后为 %.3f A/Via；已确认镀铜圆形通孔 %d 个，按数量估算至少需要 %d 个。该检查不证明并联 Via 均流或满足温升要求",
-				net, classRule.DesignCurrentA, classRule.ViaCurrentCapacityA, factor, allowance, actual, required),
+			Message: fmt.Sprintf("网络 %s 设计电流 %.3f A；企业载流资格 %s（孔径 %.3f–%.3f mm）给定单 Via 连续载流能力 %.3f A，降额系数 %.3f 后为 %.3f A/Via；已确认且符合资格的镀铜圆形通孔 %d 个，按数量估算至少需要 %d 个。该检查不证明并联 Via 均流或满足温升要求",
+				net, classRule.DesignCurrentA, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM, classRule.ViaCurrentCapacityA, factor, allowance, actual, required),
 		})
 	}
 	return findings
@@ -169,7 +212,7 @@ func viaLinkNetNames(link odb.ViaConnection) []string {
 	return out
 }
 
-func hasCircularPlatedDrillFeature(design *odb.OdbDesign, link odb.ViaConnection) bool {
+func circularPlatedDrillDiameter(design *odb.OdbDesign, link odb.ViaConnection) (float64, bool) {
 	for _, layer := range design.Layers {
 		if !strings.EqualFold(layer.Name, link.DrillLayer) || !strings.EqualFold(layer.Type, "DRILL") {
 			continue
@@ -179,9 +222,10 @@ func hasCircularPlatedDrillFeature(design *odb.OdbDesign, link odb.ViaConnection
 				continue
 			}
 			if math.Hypot(*feature.X-link.X, *feature.Y-link.Y) <= 0.02 {
-				return true
+				diameter, ok := symbolDiameter(layer.Symbols, feature.Symbol)
+				return diameter, ok
 			}
 		}
 	}
-	return false
+	return 0, false
 }
