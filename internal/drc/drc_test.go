@@ -119,15 +119,16 @@ func TestRunWarnsWhenHighVoltageAndCurrentInputsAreIncomplete(t *testing.T) {
 			"HV_POWER": {WorkingVoltageV: 270, DesignCurrentA: 10},
 		},
 	})
-	if report.Summary.Warnings != 2 {
-		t.Fatalf("expected two configuration warnings for incomplete HV/current rules, got %+v", report.Summary)
+	if report.Summary.Warnings != 3 {
+		t.Fatalf("expected three configuration warnings for incomplete HV/current/insulation context rules, got %+v", report.Summary)
 	}
-	var hv, current bool
+	var hv, current, context bool
 	for _, finding := range report.Findings {
 		if finding.Rule == "PCB-HV-INSULATION-RULE-INCOMPLETE" { hv = true }
 		if finding.Rule == "PCB-CURRENT-CAPACITY-RULE-INCOMPLETE" { current = true }
+		if finding.Rule == "PCB-HV-INSULATION-CONTEXT-INCOMPLETE" { context = true }
 	}
-	if !hv || !current { t.Fatalf("expected HV and current rule warnings, got %+v", report.Findings) }
+	if !hv || !current || !context { t.Fatalf("expected HV, current and insulation-context warnings, got %+v", report.Findings) }
 }
 
 
