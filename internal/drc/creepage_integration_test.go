@@ -67,13 +67,14 @@ func TestRunRoutesCreepageLowerBoundAroundMilledSlot(t *testing.T) {
 	}
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:profile},Rules{
 		Name:"test",NetClassAssignments:map[string]string{"HV":"high","RETURN":"return"},
-		NetClasses:map[string]NetClassRule{"high":{MinCreepageMM:1.1}},
+		NetClasses:map[string]NetClassRule{"high":{MinCreepageMM:1.0}},
 	})
 	for _,f:=range report.Findings {
 		if f.Rule=="PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND" {
 			want:=0.8+2*math.Hypot(0.09,0.05)
 			if math.Abs(f.ActualMM-0.9)>1e-5 { t.Fatalf("expected Euclidean lower bound 0.9 mm, got %.6f",f.ActualMM) }
 			if math.Abs(f.PathLengthMM-want)>1e-5 { t.Fatalf("expected slot detour estimate %.6f mm, got %.6f",want,f.PathLengthMM) }
+			if f.PathLengthMM<=f.RequiredMM { t.Fatalf("test requires the 2D detour estimate to exceed the configured threshold, got %.6f <= %.6f",f.PathLengthMM,f.RequiredMM) }
 			if len(f.Path)<3 { t.Fatalf("expected route coordinates around slot, got %v",f.Path) }
 			return
 		}
