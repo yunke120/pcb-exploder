@@ -969,3 +969,34 @@ func TestRunChecksArcSlotAgainstRoundDrill(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-DRILL-CLEARANCE" { if f.ActualMM>0.001 { t.Fatalf("expected arc slot and round hole to intersect, got %+v",f) }; return } }
 	t.Fatalf("expected arc-slot-to-round-hole clearance finding: %+v",report.Findings)
 }
+
+func TestMinimumSlotAnnularRingUsesCopperPadOutline(t *testing.T) {
+	slot:=primitive{kind:"line",x1:-0.2,y1:0,x2:0.2,y2:0,r:0.1}
+	pad:=odb.OdbFeature{Kind:"pad",Symbol:1,X:ptr(0),Y:ptr(0)}
+	symbols:=map[int]odb.OdbSymbol{1:{Kind:"oval",W:1,H:0.6}}
+	ring,ok:=minimumSlotAnnularRingWidth(slot,pad,symbols)
+	if !ok || math.Abs(ring-0.2)>0.02 { t.Fatalf("expected ~0.2 mm slot annular ring, got %.4f (ok=%v)",ring,ok) }
+}
+
+func TestMinimumSlotAnnularRingReturnsZeroWhenSlotExitsPad(t *testing.T) {
+	slot:=primitive{kind:"line",x1:-0.6,y1:0,x2:0.6,y2:0,r:0.1}
+	pad:=odb.OdbFeature{Kind:"pad",Symbol:1,X:ptr(0),Y:ptr(0)}
+	symbols:=map[int]odb.OdbSymbol{1:{Kind:"oval",W:1,H:0.6}}
+	ring,ok:=minimumSlotAnnularRingWidth(slot,pad,symbols)
+	if !ok || ring!=0 { t.Fatalf("slot extending beyond pad must have zero ring, got %.4f (ok=%v)",ring,ok) }
+}
+
+func TestDrillSlotAnnularRingReportsInsufficientCopperPad(t *testing.T) {
+	row:=1
+	nets:=[]odb.Net{{ID:0,Name:"VIA_NET",PrimitiveIdxs:[]int{0},Explicit:true}}
+	drill:=odb.OdbLayer{Name:"drill",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.2,H:0.2}},Features:[]odb.OdbFeature{
+		{SourceIndex:0,Kind:"line",Symbol:1,DrillType:"plated",X1:ptr(4.8),Y1:ptr(5),X2:ptr(5.2),Y2:ptr(5)},
+	}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row,Symbols:map[int]odb.OdbSymbol{1:{Kind:"oval",W:0.5,H:0.3}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
+	},Nets:&nets}
+	eda:=&odb.EDAData{Nets:[]odb.EDANet{{Index:0,Name:"VIA_NET",Subnets:[]odb.EDASubnet{{Features:[]odb.EDAFeatureRef{{Type:"H",LayerName:"drill",FeatureIndex:0}}}}}}}
+	findings:=drillSlotAnnularRingFindings(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper},EDAData:eda},Rules{MinAnnularRingMM:0.1})
+	for _,f:=range findings { if f.Rule=="PCB-MIN-ANNULAR-RING" { if f.ActualMM>=0.1 { t.Fatalf("expected insufficient slot annular ring, got %+v",f) }; return } }
+	t.Fatalf("expected insufficient plated slot annular ring finding: %+v",findings)
+}
