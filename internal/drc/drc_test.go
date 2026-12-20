@@ -1098,10 +1098,10 @@ func TestPlatedViaConnectivityCoverageWarnsWhenLayerNetIsUnassigned(t *testing.T
 func TestIPC2221SizingUsesPerLayerCopperThicknessOverride(t *testing.T) {
 	class:=NetClassRule{DesignCurrentA:10,CopperThicknessUM:35,MaxTempRiseC:10,CurrentSizingModel:"IPC-2221",LayerCopperThicknessUM:map[string]float64{"top":70}}
 	top:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"}}
-	inner:=odb.OdbLayer{Name:"inner",Meta:odb.LayerMeta{Kind:"innerCopper"}}
+	bottom:=odb.OdbLayer{Name:"bottom",Meta:odb.LayerMeta{Kind:"bottomCopper"}}
 	rules:=Rules{NetClassAssignments:map[string]string{"PWR":"HIGH"},NetClasses:map[string]NetClassRule{"HIGH":class}}
 	topWidth,topModel:=trackWidthRequirement("PWR",&top,rules)
-	innerWidth,innerModel:=trackWidthRequirement("PWR",&inner,rules)
-	if topModel!="IPC-2221" || innerModel!="IPC-2221" { t.Fatalf("expected IPC-2221 sizing for both layers: %q %q",topModel,innerModel) }
-	if math.Abs(topWidth*2-innerWidth)>0.02 { t.Fatalf("70 um layer should require about half the width of 35 um layer: top %.4f inner %.4f",topWidth,innerWidth) }
+	bottomWidth,bottomModel:=trackWidthRequirement("PWR",&bottom,rules)
+	if topModel!="IPC-2221" || bottomModel!="IPC-2221" { t.Fatalf("expected IPC-2221 sizing for both layers: %q %q",topModel,bottomModel) }
+	if math.Abs(topWidth*2-bottomWidth)>0.02 { t.Fatalf("70 um layer should require about half the width of 35 um layer: top %.4f bottom %.4f",topWidth,bottomWidth) }
 }
