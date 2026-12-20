@@ -1254,7 +1254,7 @@ func TestViaCurrentFindingsRequiresEnoughQualifiedParallelVias(t *testing.T) {
 	findings := viaCurrentFindings(design, rules)
 	for _, finding := range findings {
 		if finding.Rule == "PCB-MIN-VIA-COUNT-FOR-CURRENT" {
-			if finding.ActualCount != 2 || finding.RequiredCount != 3 {
+			if finding.ActualCount == nil || finding.RequiredCount == nil || *finding.ActualCount != 2 || *finding.RequiredCount != 3 {
 				t.Fatalf("expected two installed vias versus three required: %+v", finding)
 			}
 			return
