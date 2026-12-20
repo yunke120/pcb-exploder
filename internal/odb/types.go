@@ -52,10 +52,10 @@ type OdbContour struct {
 type OdbCopperComponent struct {
 	Index int `json:"index"`
 	Contours []OdbContour `json:"contours"`
-	NetName string `json:"-"`
-	NetNames []string `json:"-"`
-	NetConflict bool `json:"-"`
-	NetAssignmentSource string `json:"-"`
+	NetName string `json:"netName,omitempty"`
+	NetNames []string `json:"netNames,omitempty"`
+	NetConflict bool `json:"netConflict,omitempty"`
+	NetAssignmentSource string `json:"netAssignmentSource,omitempty"`
 }
 
 // OdbFeature 图元，对应 odb.ts OdbFeature。坐标均为 mm。
@@ -120,7 +120,7 @@ type OdbLayer struct {
 	Color    *string              `json:"color,omitempty"`
 	Nets     *[]Net               `json:"nets,omitempty"` // 仅正极性铜层设置（含空数组）
 	CopperContours []OdbContour `json:"copperContours,omitempty"`
-	CopperComponents []OdbCopperComponent `json:"-"`
+	CopperComponents []OdbCopperComponent `json:"copperComponents,omitempty"`
 	SourceFeatureCount int `json:"-"`
 	CopperGeometryReconstructed bool `json:"copperGeometryReconstructed,omitempty"`
 	CopperGeometryApproximate bool `json:"copperGeometryApproximate,omitempty"`
