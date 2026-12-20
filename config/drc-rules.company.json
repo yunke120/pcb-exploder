@@ -28,19 +28,25 @@
       "minCreepageMm": 0,
       "minElectricalClearanceMm": 0,
       "minBoardEdgeClearanceMm": 0,
-      "minSolderMaskExpansionMm": 0
+      "minSolderMaskExpansionMm": 0,
+      "viaCurrentCapacityA": 0,
+      "viaCurrentDeratingFactor": 0
     },
     "SWITCH_NODE": {
       "minTrackWidthMm": 0,
       "minCopperClearanceMm": 0,
       "minBoardEdgeClearanceMm": 0,
-      "minSolderMaskExpansionMm": 0
+      "minSolderMaskExpansionMm": 0,
+      "viaCurrentCapacityA": 0,
+      "viaCurrentDeratingFactor": 0
     },
     "POWER_RETURN": {
       "minTrackWidthMm": 0,
       "minCopperClearanceMm": 0,
       "minBoardEdgeClearanceMm": 0,
-      "minSolderMaskExpansionMm": 0
+      "minSolderMaskExpansionMm": 0,
+      "viaCurrentCapacityA": 0,
+      "viaCurrentDeratingFactor": 0
     }
   },
   "clearanceMatrix": {
