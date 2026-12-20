@@ -42,6 +42,12 @@ type NetClassRule struct {
 	MinTrackWidthMM float64 `json:"minTrackWidthMm,omitempty"`
 	MinCopperClearanceMM float64 `json:"minCopperClearanceMm,omitempty"`
 	WorkingVoltageV float64 `json:"workingVoltageV,omitempty"`
+	OvervoltageCategory string `json:"overvoltageCategory,omitempty"`
+	PollutionDegree int `json:"pollutionDegree,omitempty"`
+	MaterialGroup string `json:"materialGroup,omitempty"`
+	AltitudeM *float64 `json:"altitudeM,omitempty"`
+	InsulationType string `json:"insulationType,omitempty"`
+	CoatingCondition string `json:"coatingCondition,omitempty"`
 	DesignCurrentA float64 `json:"designCurrentA,omitempty"`
 	CopperThicknessUM float64 `json:"copperThicknessUm,omitempty"`
 	MaxTempRiseC float64 `json:"maxTempRiseC,omitempty"`
@@ -362,6 +368,18 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			report.Findings=append(report.Findings,Finding{ID:"DRC-IPC2221-INPUT-INCOMPLETE-"+className,Severity:"warning",Rule:"PCB-CURRENT-SIZING-INPUT-INCOMPLETE",Message:fmt.Sprintf("网络类别 %s 启用 IPC-2221，但缺少：%s",className,join(missing))})
 		}
 		creepageConfigured:=classRule.MinCreepageMM>0 || creepageMatrixHasClass(className,rules.CreepageMatrix)
+		if classRule.WorkingVoltageV > 0 {
+			missingContext:=[]string{}
+			if strings.TrimSpace(classRule.OvervoltageCategory)=="" { missingContext=append(missingContext,"overvoltageCategory") }
+			if classRule.PollutionDegree<1 || classRule.PollutionDegree>4 { missingContext=append(missingContext,"pollutionDegree (1..4)") }
+			if strings.TrimSpace(classRule.MaterialGroup)=="" { missingContext=append(missingContext,"materialGroup") }
+			if classRule.AltitudeM==nil || *classRule.AltitudeM<0 { missingContext=append(missingContext,"altitudeM") }
+			if strings.TrimSpace(classRule.InsulationType)=="" { missingContext=append(missingContext,"insulationType") }
+			if strings.TrimSpace(classRule.CoatingCondition)=="" { missingContext=append(missingContext,"coatingCondition") }
+			if len(missingContext)>0 {
+				report.Findings=append(report.Findings,Finding{ID:"DRC-HV-CONTEXT-INCOMPLETE-"+className,Severity:"warning",Rule:"PCB-HV-INSULATION-CONTEXT-INCOMPLETE",NetClassA:className,Message:fmt.Sprintf("高压网络类别 %s 尚未完整记录绝缘环境参数：%s；系统不会自动假设材料组、污染等级、海拔或涂覆条件",className,join(missingContext))})
+			}
+		}
 		if classRule.WorkingVoltageV > 0 && (classRule.MinElectricalClearanceMM <= 0 || !creepageConfigured) {
 			missing := []string{}
 			if classRule.MinElectricalClearanceMM <= 0 { missing = append(missing, "minElectricalClearanceMm") }
