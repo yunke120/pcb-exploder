@@ -13,7 +13,7 @@ import (
 // the number of geometrically confirmed plated circular through vias on each net.
 // Capacity is a company-qualified input, never inferred from drill diameter.
 func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
-	if design == nil || len(design.ViaLinks) == 0 {
+	if design == nil {
 		return nil
 	}
 	enabled := false
@@ -28,6 +28,28 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 	}
 
 	findings := make([]Finding, 0)
+	for className, classRule := range rules.NetClasses {
+		if classRule.ViaCurrentCapacityA <= 0 {
+			continue
+		}
+		factor := classRule.ViaCurrentDeratingFactor
+		if factor == 0 {
+			factor = 1
+		}
+		if math.IsNaN(factor) || math.IsInf(factor, 0) || factor <= 0 || factor > 1 {
+			findings = append(findings, Finding{
+				ID: "DRC-VIA-CURRENT-CONFIG-" + className, Severity: "warning",
+				Rule: "PCB-VIA-CURRENT-CONFIG-INVALID", NetClassA: className,
+				Message: fmt.Sprintf("网络类别 %s 的 viaCurrentDeratingFactor 必须在 (0, 1] 范围内；当前值 %.4g，已跳过载流过孔数量判定", className, factor),
+			})
+		} else if classRule.DesignCurrentA <= 0 || math.IsNaN(classRule.DesignCurrentA) || math.IsInf(classRule.DesignCurrentA, 0) {
+			findings = append(findings, Finding{
+				ID: "DRC-VIA-CURRENT-DESIGN-CURRENT-" + className, Severity: "warning",
+				Rule: "PCB-VIA-CURRENT-CONFIG-INCOMPLETE", NetClassA: className,
+				Message: fmt.Sprintf("网络类别 %s 已配置单 Via 载流能力，但 designCurrentA 未设置为正数，无法计算并联过孔数量", className),
+			})
+		}
+	}
 	counts := map[string]int{}
 	firstVia := map[string]odb.ViaConnection{}
 	seen := map[string]bool{}
@@ -94,20 +116,8 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 		if factor == 0 {
 			factor = 1
 		}
-		if math.IsNaN(factor) || math.IsInf(factor, 0) || factor <= 0 || factor > 1 {
-			findings = append(findings, Finding{
-				ID: "DRC-VIA-CURRENT-CONFIG-" + className, Severity: "warning",
-				Rule: "PCB-VIA-CURRENT-CONFIG-INVALID", NetClassA: className,
-				Message: fmt.Sprintf("网络类别 %s 的 viaCurrentDeratingFactor 必须在 (0, 1] 范围内；当前值 %.4g，已跳过载流过孔数量判定", className, factor),
-			})
-			continue
-		}
-		if classRule.DesignCurrentA <= 0 || math.IsNaN(classRule.DesignCurrentA) || math.IsInf(classRule.DesignCurrentA, 0) {
-			findings = append(findings, Finding{
-				ID: "DRC-VIA-CURRENT-DESIGN-CURRENT-" + className, Severity: "warning",
-				Rule: "PCB-VIA-CURRENT-CONFIG-INCOMPLETE", NetClassA: className,
-				Message: fmt.Sprintf("网络类别 %s 已配置单 Via 载流能力，但 designCurrentA 未设置为正数，无法计算并联过孔数量", className),
-			})
+		if math.IsNaN(factor) || math.IsInf(factor, 0) || factor <= 0 || factor > 1 ||
+			classRule.DesignCurrentA <= 0 || math.IsNaN(classRule.DesignCurrentA) || math.IsInf(classRule.DesignCurrentA, 0) {
 			continue
 		}
 		allowance := classRule.ViaCurrentCapacityA * factor
