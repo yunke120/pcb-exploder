@@ -1060,3 +1060,25 @@ func TestPlatedSlotViaCoverageIgnoresNonPlatedSlots(t *testing.T) {
 	}}
 	if findings:=platedSlotViaCoverageFindings(design); len(findings)!=0 { t.Fatalf("NPTH slots should not create electrical Via coverage warnings: %+v",findings) }
 }
+
+func TestPlatedViaConnectivityCoverageWarnsWhenNoTwoLayerLinkExists(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]odb.OdbFeature{{Kind:"pad",DrillType:"plated",X:ptr(5),Y:ptr(5)}}},
+	}}
+	findings:=platedViaConnectivityCoverageFindings(design)
+	for _,f:=range findings { if f.Rule=="PCB-VIA-CONNECTIVITY-INCOMPLETE" { return } }
+	t.Fatalf("expected warning when plated via has no board-level copper link: %+v",findings)
+}
+
+func TestPlatedViaConnectivityCoverageAcceptsTwoLayerLink(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]odb.OdbFeature{{Kind:"pad",DrillType:"plated",X:ptr(5),Y:ptr(5)}}},
+	},ViaLinks:[]odb.ViaConnection{{DrillLayer:"drill",X:5,Y:5,Pads:[]odb.ViaPadRef{{LayerName:"top",FeatureIndex:1},{LayerName:"bottom",FeatureIndex:2}}}}}
+	if findings:=platedViaConnectivityCoverageFindings(design); len(findings)!=0 { t.Fatalf("two-layer via link should be covered: %+v",findings) }
+}
