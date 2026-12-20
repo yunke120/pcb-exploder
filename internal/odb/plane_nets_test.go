@@ -1,6 +1,9 @@
 package odb
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestAssignNegativeCopperNetsFromPLNFIDLaminateHole(t *testing.T) {
 	data,err:=parseEDAData(`LYR plane
