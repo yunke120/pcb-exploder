@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import type { MergedNet } from '../lib/appTypes'
 import type { LayerWidthResult } from '../lib/analysis'
 import type { SpacingResult } from '../lib/spacing'
-import type { ViaConnection } from '../lib/odbTypes'
+import type { ViaConnection, ViaPadRef } from '../lib/odbTypes'
 import Collapsible from './Collapsible.vue'
 import { usePersistentOpen } from '../composables/usePersistentOpen'
 
@@ -64,6 +64,12 @@ function formatMm(v: number): string {
   if (v >= 1) return v.toFixed(2)
   return v.toFixed(3)
 }
+
+function formatViaCopperRef(ref: ViaPadRef): string {
+  return ref.componentIndex !== undefined
+    ? `${ref.layerName} 铜区#${ref.componentIndex}`
+    : `${ref.layerName} pad#${ref.featureIndex}`
+}
 </script>
 
 <template>
@@ -93,7 +99,7 @@ function formatMm(v: number): string {
       已识别 {{ viaLinks.length }} 个镀铜跨层连接（仅纳入 ODB++ 明确标记为 plated/via 的钻孔）。
       <ul>
         <li v-for="(v, i) in visibleViaLinks" :key="`${v.drillLayer}-${i}`">
-          {{ v.drillLayer }}：{{ v.startLayer }} ↔ {{ v.endLayer }}；接触铜层：{{ v.pads.map((p) => p.layerName).join(' / ') }}（{{ v.pads.length }} 个连接区域）<span v-if="v.holeNetNames?.length">；FID H：{{ v.holeNetNames.join(' / ') }}</span>
+          {{ v.drillLayer }}：{{ v.startLayer }} ↔ {{ v.endLayer }}；接触铜层：{{ v.pads.map(formatViaCopperRef).join(' / ') }}（{{ v.pads.length }} 个连接区域）<span v-if="v.holeNetNames?.length">；FID H：{{ v.holeNetNames.join(' / ') }}</span>
         </li>
       </ul>
       <span v-if="viaLinks.length > visibleViaLinks.length">另有 {{ viaLinks.length - visibleViaLinks.length }} 个连接未在此列表展开。</span>
