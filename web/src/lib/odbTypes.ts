@@ -95,6 +95,7 @@ export interface ViaConnection {
   startLayer: string
   endLayer: string
   pads: ViaPadRef[]
+  holeNetNames?: string[]
 }
 export interface ShortCircuit {
   drillLayer: string
