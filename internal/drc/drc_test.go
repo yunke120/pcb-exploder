@@ -1113,3 +1113,18 @@ func TestRunDoesNotWarnForFullyMappedNegativeCopperComponents(t *testing.T) {
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},Rules{Name:"test",CheckNetConflicts:true})
 	for _,f:=range report.Findings { if f.Rule=="DRC-GEOMETRY-PARTIAL-NET-ATTRIBUTION" { t.Fatalf("fully mapped negative copper should not be reported as partial: %+v",f) } }
 }
+
+
+func TestRunChecksClearanceOnReconstructedPositiveCopperComponents(t *testing.T) {
+	layer:=odb.OdbLayer{
+		Name:"TOP",Polarity:"POSITIVE",CopperGeometryReconstructed:true,
+		CopperComponents:[]odb.OdbCopperComponent{
+			{Index:0,NetName:"GND",NetNames:[]string{"GND"},Contours:[]odb.OdbContour{{Type:"I",Points:[][]float64{{0,0},{1,0},{1,1},{0,1},{0,0}}}}},
+			{Index:1,NetName:"VIN",NetNames:[]string{"VIN"},Contours:[]odb.OdbContour{{Type:"I",Points:[][]float64{{1.1,0},{2.1,0},{2.1,1},{1.1,1},{1.1,0}}}}},
+		},
+	}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},Rules{Name:"test",MinClearanceMM:0.2})
+	found:=false
+	for _,finding:=range report.Findings { if finding.Rule=="PCB-MIN-COPPER-CLEARANCE" && finding.NetA=="GND" && finding.NetB=="VIN" { found=true } }
+	if !found { t.Fatalf("expected clearance finding between reconstructed positive copper components: %+v",report.Findings) }
+}
