@@ -1034,3 +1034,29 @@ func TestNegativePlaneViaCoverageDoesNotWarnWhenAllCopperRegionsAreMapped(t *tes
 	findings:=negativePlaneViaCoverageFindings(design)
 	if len(findings)!=0 { t.Fatalf("fully reconstructed and assigned negative plane should not emit partial Via coverage warning: %+v",findings) }
 }
+
+func TestRunWarnsWhenPlatedSlotIsNotInViaConnectivityGraph(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+			{Kind:"line",Symbol:1,DrillType:"plated",X1:ptr(1),Y1:ptr(2),X2:ptr(3),Y2:ptr(2)},
+		}},
+	}}
+	findings:=platedSlotViaCoverageFindings(design)
+	for _,f:=range findings { if f.Rule=="PCB-PLATED-SLOT-VIA-CONNECTIVITY-UNSUPPORTED" { return } }
+	t.Fatalf("expected plated slot cross-layer connectivity warning: %+v",findings)
+}
+
+func TestPlatedSlotViaCoverageIgnoresNonPlatedSlots(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+			{Kind:"line",Symbol:1,DrillType:"nonplated",X1:ptr(1),Y1:ptr(2),X2:ptr(3),Y2:ptr(2)},
+		}},
+	}}
+	if findings:=platedSlotViaCoverageFindings(design); len(findings)!=0 { t.Fatalf("NPTH slots should not create electrical Via coverage warnings: %+v",findings) }
+}
