@@ -134,3 +134,41 @@ func pointOnSegment(p,a,b [2]float64) bool {
 }
 func pointDistance(a,b [2]float64) float64 { return math.Hypot(a[0]-b[0],a[1]-b[1]) }
 func finitePoint(p [2]float64) bool { return !math.IsNaN(p[0])&&!math.IsNaN(p[1])&&!math.IsInf(p[0],0)&&!math.IsInf(p[1],0) }
+
+
+// primitiveSurfaceEndpoints returns closest points on the copper boundaries of
+// two primitives. Tracks/arcs are represented by their centerline and expanded
+// by half-width; pads and surfaces use their explicit polygon boundaries.
+func primitiveSurfaceEndpoints(a,b primitive) ([2]float64,[2]float64,bool) {
+	type edge struct { a,b [2]float64; radius float64 }
+	edges:=func(p primitive) []edge {
+		out:=[]edge{}
+		if len(p.contours)>0 {
+			for _,ring:=range p.contours {
+				if len(ring)<2 { continue }
+				for i,v:=range ring { out=append(out,edge{a:v,b:ring[(i+1)%len(ring)]}) }
+			}
+			return out
+		}
+		path:=primitivePath(p)
+		for i:=0;i+1<len(path);i++ { out=append(out,edge{a:path[i],b:path[i+1],radius:p.r}) }
+		return out
+	}
+	ea,eb:=edges(a),edges(b)
+	best:=math.Inf(1)
+	var bestA,bestB [2]float64
+	for _,x:=range ea { for _,y:=range eb {
+		pa,pb:=segmentClosest(x.a[0],x.a[1],x.b[0],x.b[1],y.a[0],y.a[1],y.b[0],y.b[1])
+		dx,dy:=pb[0]-pa[0],pb[1]-pa[1]
+		d:=math.Hypot(dx,dy)
+		if d<best {
+			best=d
+			if d>1e-12 {
+				ux,uy:=dx/d,dy/d
+				bestA=[2]float64{pa[0]+ux*x.radius,pa[1]+uy*x.radius}
+				bestB=[2]float64{pb[0]-ux*y.radius,pb[1]-uy*y.radius}
+			} else { bestA,bestB=pa,pb }
+		}
+	} }
+	return bestA,bestB,!math.IsInf(best,1) && finitePoint(bestA) && finitePoint(bestB)
+}
