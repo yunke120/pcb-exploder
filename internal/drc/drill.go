@@ -62,12 +62,11 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 						matchedPadCount++
 						for _,name:=range featureNetNames(cl.layer,fi) { holeNets[name]=true }
 						if rules.MinAnnularRingMM>0 {
-							padDia,found:=symbolDiameter(cl.layer.Symbols,pad.Symbol)
+							ring,found:=minimumAnnularRingWidth(pad,hole,cl.layer.Symbols,drillDia)
 							if !found {
-								findings=append(findings,Finding{ID:fmt.Sprintf("DRC-ANNULAR-SYMBOL-%s-%d-%s-%d",drill.Name,holeIndex,cl.layer.Name,fi),Severity:"warning",Rule:"PCB-ANNULAR-RING-GEOMETRY-UNSUPPORTED",Layer:cl.layer.Name,X:value(hole.X),Y:value(hole.Y),Message:"焊盘符号缺失或尺寸无效，无法计算最小孔环"})
+								findings=append(findings,Finding{ID:fmt.Sprintf("DRC-ANNULAR-SYMBOL-%s-%d-%s-%d",drill.Name,holeIndex,cl.layer.Name,fi),Severity:"warning",Rule:"PCB-ANNULAR-RING-GEOMETRY-UNSUPPORTED",Layer:cl.layer.Name,X:value(hole.X),Y:value(hole.Y),Message:"焊盘轮廓缺失或无效，无法计算真实最小孔环"})
 								continue
 							}
-							ring:=math.Max(0,(padDia-drillDia)/2)
 							if ring+1e-9<rules.MinAnnularRingMM {
 								findings=append(findings,Finding{ID:fmt.Sprintf("DRC-ANNULAR-%s-%d-%s-%d",drill.Name,holeIndex,cl.layer.Name,fi),Severity:"error",Rule:"PCB-MIN-ANNULAR-RING",Layer:cl.layer.Name,NetA:firstSorted(holeNets),Message:fmt.Sprintf("镀铜孔环宽度 %.4f mm 小于规则要求 %.4f mm",ring,rules.MinAnnularRingMM),X:value(hole.X),Y:value(hole.Y),ActualMM:ring,RequiredMM:rules.MinAnnularRingMM})
 							}
@@ -259,4 +258,32 @@ func sortedKeys(values map[string]bool) []string {
 	for key:=range values { keys=append(keys,key) }
 	sort.Strings(keys)
 	return keys
+}
+
+
+// minimumAnnularRingWidth computes the minimum radial copper ligament from the
+// drill boundary to the actual pad outline. It handles rectangles, capsules,
+// octagons, rotated pads and donut apertures; a bore centered in a pad void has
+// zero annular ring. Polygonized curves are conservative approximations.
+func minimumAnnularRingWidth(pad,hole odb.OdbFeature,symbols map[int]odb.OdbSymbol,drillDiameter float64)(float64,bool) {
+	if hole.X==nil || hole.Y==nil || drillDiameter<=0 { return 0,false }
+	sym,ok:=symbols[pad.Symbol]
+	if !ok { return 0,false }
+	contours:=odb.PadCopperContours(pad,sym)
+	if len(contours)==0 { return 0,false }
+	inside:=false
+	best:=math.Inf(1)
+	point:=[2]float64{*hole.X,*hole.Y}
+	for _,ring:=range contours {
+		if len(ring)<3 { continue }
+		if pointInPolygon(ring,*hole.X,*hole.Y) { inside=!inside }
+		for i,a:=range ring {
+			b:=ring[(i+1)%len(ring)]
+			d,_,_:=segmentPairDistance(point,point,a,b)
+			if d<best { best=d }
+		}
+	}
+	if math.IsInf(best,1) { return 0,false }
+	if !inside { return 0,true }
+	return math.Max(0,best-drillDiameter/2),true
 }
