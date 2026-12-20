@@ -13,7 +13,8 @@ func padContours(sym OdbSymbol) [][][]float64 {
 	circle:=func(rx,ry float64) [][]float64 { p:=make([][]float64,circleSteps); for i:=0;i<circleSteps;i++ { a:=2*math.Pi*float64(i)/circleSteps; p[i]=[]float64{rx*math.Cos(a),ry*math.Sin(a)} }; return p }
 	switch sym.Kind {
 	case "thermal":
-		contours,err:=thermalRoundContours(sym)
+		if contours,err:=thermalRoundContours(sym); err==nil { return contours }
+		contours,err:=thermalSquareContours(sym)
 		if err!=nil { return nil }
 		return contours
 	case "round","unknown":
