@@ -88,3 +88,19 @@ SE`
 	if !ok { t.Fatal("expected valid profile view box") }
 	if math.Abs((vb.MinX+vb.W)-30)>0.02 { t.Fatalf("arc extremum missing from profile view box: %+v",vb) }
 }
+
+func TestFeatureUnitsScaleCoordinatesAndSymbolDimensions(t *testing.T) {
+	metric:=parseFeatures("UNITS=MM\n$0 r100\n$1 rect20x60 I\nP 10 20 0 P 0 0")
+	if len(metric.features)!=1 { t.Fatalf("expected metric pad: %+v",metric) }
+	if math.Abs(*metric.features[0].X-10)>1e-9 || math.Abs(*metric.features[0].Y-20)>1e-9 { t.Fatalf("MM coordinates were not kept in mm: %+v",metric.features[0]) }
+	if math.Abs(metric.symbols[0].W-0.1)>1e-9 { t.Fatalf("UNITS=MM standard symbol should default to microns: %+v",metric.symbols[0]) }
+	if math.Abs(metric.symbols[1].W-20*milToMm)>1e-9 { t.Fatalf("explicit I suffix should select mils: %+v",metric.symbols[1]) }
+	imperial:=parseFeatures("UNITS=INCH\n$0 r100\nP 1 2 0 P 0 0")
+	if math.Abs(*imperial.features[0].X-25.4)>1e-9 || math.Abs(imperial.symbols[0].W-100*milToMm)>1e-9 { t.Fatalf("imperial units conversion mismatch: %+v",imperial) }
+}
+
+func TestParseThermalSymbolRoundedSquareParameters(t *testing.T) {
+	sym,ok:=parseThermalSymbolScale("s_ths40x30x90x4x4xr4x123",micronToMm)
+	if !ok { t.Fatal("rounded square thermal should parse") }
+	if math.Abs(sym.W-0.04)>1e-9 || math.Abs(*sym.Inner-0.03)>1e-9 || math.Abs(sym.ThermalCornerRadius-0.004)>1e-9 || sym.ThermalCorners!="123" { t.Fatalf("rounded-square parameters not retained: %+v",sym) }
+}
