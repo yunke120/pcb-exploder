@@ -37,3 +37,18 @@ func TestRoundThermalPadReconstructsSpokeGapSectors(t *testing.T) {
 	if pointInPoly(contours[0],0.6,0) { t.Fatal("relief sector should not occupy the 0-degree gap") }
 	if len(padContours(OdbSymbol{Kind:"thermal",ThermalStyle:"s_ths",W:1,H:1}))!=0 { t.Fatal("unsupported square thermal must fail closed") }
 }
+
+func TestFeatureUnitOverridesAndThermalFamilyParameterOrder(t *testing.T) {
+	metric:=parseFeatures("UNITS=MM\n$0 r120\n$1 rect3x5 I\n$2 o_ths5x3x0.5x90x4x1\n$3 rc_ths10x7x90x4x2x1xr2x123\nP 1 2 0 P 0 0")
+	if math.Abs(metric.symbols[0].W-0.12)>1e-9 { t.Fatalf("MM default symbol unit must be micron: %+v",metric.symbols[0]) }
+	if math.Abs(metric.symbols[1].W-3*milToMm)>1e-9 || math.Abs(metric.symbols[1].H-5*milToMm)>1e-9 { t.Fatalf("I suffix must override MM and use mil: %+v",metric.symbols[1]) }
+	oval:=metric.symbols[2]
+	if oval.Kind!="thermal" || oval.ThermalStyle!="o_ths" || oval.ThermalSpokes!=4 || math.Abs(oval.ThermalAngle-90)>1e-9 || math.Abs(oval.ThermalLineWidth-0.0005)>1e-9 || math.Abs(oval.ThermalGap-0.001)>1e-9 { t.Fatalf("oval thermal parameters were not decoded in documented order: %+v",oval) }
+	rounded:=metric.symbols[3]
+	if rounded.Kind!="thermal" || math.Abs(rounded.ThermalLineWidth-0.001)>1e-9 || math.Abs(rounded.ThermalCornerRadius-0.002)>1e-9 || rounded.ThermalCorners!="123" { t.Fatalf("rounded rectangle thermal metadata missing: %+v",rounded) }
+}
+
+func TestMalformedThermalPrefixDoesNotDowngradeToUnknownPad(t *testing.T) {
+	sym:=parseSymbolWithScale("o_ths5x3x0.5x90x90x1",micronToMm)
+	if sym.Kind!="thermal" { t.Fatalf("malformed thermal must remain explicitly unsupported thermal, got %+v",sym) }
+}
