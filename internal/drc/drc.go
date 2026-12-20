@@ -616,8 +616,8 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 			sym, ok := layer.Symbols[f.Symbol]
 			if !ok {
 				reason = "焊盘引用了缺失的符号定义"
-			} else if sym.Kind == "thermal" && (sym.ThermalStyle!="thr" && sym.ThermalStyle!="ths") {
-				reason = fmt.Sprintf("ODB++ 热焊盘符号 %s（外形 %.3f×%.3f mm，%d 根辐条）尚未完成该形状的隔离环布尔重建", sym.ThermalStyle, sym.W, sym.H, sym.ThermalSpokes)
+			} else if sym.Kind == "thermal" && !supportedPadSymbol(sym) {
+				reason = fmt.Sprintf("ODB++ 热焊盘符号 %s（外形 %.3f×%.3f mm，%d 根辐条）尚未完成该形状的隔离环布尔重建或参数无效", sym.ThermalStyle, sym.W, sym.H, sym.ThermalSpokes)
 			} else if !supportedPadSymbol(sym) {
 				reason = fmt.Sprintf("%s 焊盘尚未纳入间距几何计算", sym.Kind)
 			} else if sym.W <= 0 || sym.H <= 0 {
@@ -646,7 +646,11 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 func supportedPadSymbol(sym odb.OdbSymbol) bool {
 	switch sym.Kind {
 	case "round", "unknown", "donut", "oval", "oct", "square", "rect": return true
-	case "thermal": return sym.ThermalStyle=="thr" || sym.ThermalStyle=="ths"
+	case "thermal":
+		if (sym.ThermalStyle!="thr" && sym.ThermalStyle!="ths") || sym.Inner==nil || *sym.Inner<=0 || sym.W<=*sym.Inner || sym.ThermalSpokes<1 || sym.ThermalSpokes>16 || sym.ThermalGap<=0 { return false }
+		midR:=(sym.W/2+*sym.Inner/2)/2
+		span:=sym.ThermalGap/midR
+		return midR>0 && span>0 && span<2*math.Pi/float64(sym.ThermalSpokes)
 	}
 	return false
 }
