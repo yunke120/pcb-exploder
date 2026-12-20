@@ -46,8 +46,9 @@ func currentSizingConfigFindings(design *odb.OdbDesign, rules Rules) []Finding {
 		if !positiveFinite(classRule.DesignCurrentA) {
 			missing = append(missing, "designCurrentA")
 		}
-		if !positiveFinite(classRule.CopperThicknessUM) {
-			missing = append(missing, "copperThicknessUm")
+		if !positiveFinite(classRule.CopperThicknessUM) &&
+			!hasCompleteLayerThicknessOverrides(design, classRule.LayerCopperThicknessUM) {
+			missing = append(missing, "copperThicknessUm（或覆盖全部铜层的 layerCopperThicknessUm）")
 		}
 		if !positiveFinite(classRule.MaxTempRiseC) {
 			missing = append(missing, "maxTempRiseC")
@@ -92,4 +93,26 @@ func currentSizingConfigFindings(design *odb.OdbDesign, rules Rules) []Finding {
 
 func positiveFinite(value float64) bool {
 	return value > 0 && !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+func hasCompleteLayerThicknessOverrides(design *odb.OdbDesign, overrides map[string]float64) bool {
+	if design == nil || len(overrides) == 0 {
+		return false
+	}
+	byName := map[string]float64{}
+	for name, value := range overrides {
+		byName[strings.ToLower(strings.TrimSpace(name))] = value
+	}
+	copperLayers := 0
+	for _, layer := range design.Layers {
+		switch layer.Meta.Kind {
+		case "topCopper", "bottomCopper", "innerCopper":
+			copperLayers++
+			value, ok := byName[strings.ToLower(strings.TrimSpace(layer.Name))]
+			if !ok || !positiveFinite(value) {
+				return false
+			}
+		}
+	}
+	return copperLayers > 0
 }
