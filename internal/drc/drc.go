@@ -342,8 +342,8 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	if !trackRuleEnabled { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm 或 netRules（单位 mm）") }
 	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
-	report.Notes = append(report.Notes, "间距检查仅对已支持几何执行；每个未纳入检查的正极性铜图元会生成 DRC-GEOMETRY-UNSUPPORTED 警告。正极性铺铜面外轮廓及内孔已纳入几何间距检查；负极性铜图元的反向合成、热焊盘/避让重建尚未实现。")
-	report.Notes = append(report.Notes, "线宽检查当前覆盖直线和圆弧走线；载流能力、温升、压降、爬电距离和电气间隙尚未自动判定。网络类别中的电压、电流、铜厚、温升及绝缘参数仅作为规则输入元数据。")
+	report.Notes = append(report.Notes, "间距检查仅对已支持几何执行；每个未纳入检查的正极性铜图元会生成 DRC-GEOMETRY-UNSUPPORTED 警告。正极性铺铜面的多岛/内孔轮廓已纳入几何检查；独立负极性铜层已按 step profile 与 P/N 图元重建。正极性铜层内 N 极性图元的布尔差集合成、热焊盘/避让重建尚未实现。")
+	report.Notes = append(report.Notes, "线宽检查覆盖直线和圆弧走线；网络类别可显式启用 IPC-2221 经验公式估算载流线宽，但这不是 IPC-2152 热设计或热仿真，载流温升和压降仍未自动求解。电气间隙使用用户配置的二维阈值，不按工作电压自动推导标准限值；爬电距离仅提供二维直线下界 warning，不是沿板面绕行槽孔的最终路径判定。")
 	// Configuration findings are appended after geometry checks; rebuild ordering and totals.
 	sort.Slice(report.Findings, func(i, j int) bool {
 		if report.Findings[i].Severity != report.Findings[j].Severity { return severityRank(report.Findings[i].Severity) < severityRank(report.Findings[j].Severity) }
