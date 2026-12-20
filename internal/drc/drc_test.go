@@ -1227,3 +1227,96 @@ func TestRunWarnsForMissingCreepageMatrixPairs(t *testing.T) {
 	}
 	if missing!=4 { t.Fatalf("expected four uncovered HV class pairs including same-class pairs, got %d findings: %+v",missing,report.Findings) }
 }
+
+
+func TestViaCurrentFindingsRequiresEnoughQualifiedParallelVias(t *testing.T) {
+	rowTop, rowBottom := 1, 2
+	design := &odb.OdbDesign{
+		Layers: []odb.OdbLayer{
+			{Name: "top", Type: "SIGNAL", Row: &rowTop},
+			{Name: "bottom", Type: "SIGNAL", Row: &rowBottom},
+			{Name: "drill", Type: "DRILL", Features: []odb.OdbFeature{
+				{Kind: "pad", DrillType: "plated", X: ptr(1), Y: ptr(1)},
+				{Kind: "pad", DrillType: "plated", X: ptr(2), Y: ptr(2)},
+			}},
+		},
+		ViaLinks: []odb.ViaConnection{
+			{DrillLayer: "drill", X: 1, Y: 1, Pads: []odb.ViaPadRef{{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"}}},
+			{DrillLayer: "drill", X: 2, Y: 2, Pads: []odb.ViaPadRef{{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"}}},
+		},
+	}
+	rules := Rules{
+		NetClassAssignments: map[string]string{"PWR": "POWER"},
+		NetClasses: map[string]NetClassRule{"POWER": {
+			DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8,
+		}},
+	}
+	findings := viaCurrentFindings(design, rules)
+	for _, finding := range findings {
+		if finding.Rule == "PCB-MIN-VIA-COUNT-FOR-CURRENT" {
+			if finding.ActualMM != 2 || finding.RequiredMM != 3 {
+				t.Fatalf("expected two installed vias versus three required: %+v", finding)
+			}
+			return
+		}
+	}
+	t.Fatalf("expected insufficient parallel via count finding, got %+v", findings)
+}
+
+func TestViaCurrentFindingsAcceptsSufficientParallelVias(t *testing.T) {
+	rowTop, rowBottom := 1, 2
+	features := []odb.OdbFeature{}
+	links := []odb.ViaConnection{}
+	for i := 1; i <= 3; i++ {
+		x := float64(i)
+		features = append(features, odb.OdbFeature{Kind: "pad", DrillType: "plated", X: ptr(x), Y: ptr(1)})
+		links = append(links, odb.ViaConnection{DrillLayer: "drill", X: x, Y: 1, Pads: []odb.ViaPadRef{
+			{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"},
+		}})
+	}
+	design := &odb.OdbDesign{Layers: []odb.OdbLayer{
+		{Name: "top", Type: "SIGNAL", Row: &rowTop},
+		{Name: "bottom", Type: "SIGNAL", Row: &rowBottom},
+		{Name: "drill", Type: "DRILL", Features: features},
+	}, ViaLinks: links}
+	rules := Rules{NetClassAssignments: map[string]string{"PWR": "POWER"}, NetClasses: map[string]NetClassRule{
+		"POWER": {DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8},
+	}}
+	if findings := viaCurrentFindings(design, rules); len(findings) != 0 {
+		t.Fatalf("three qualified vias should satisfy 9 A at 4 A per via: %+v", findings)
+	}
+}
+
+func TestViaCurrentFindingsWarnsOnAmbiguousViaNetAttribution(t *testing.T) {
+	rowTop, rowBottom := 1, 2
+	design := &odb.OdbDesign{Layers: []odb.OdbLayer{
+		{Name: "top", Type: "SIGNAL", Row: &rowTop},
+		{Name: "bottom", Type: "SIGNAL", Row: &rowBottom},
+		{Name: "drill", Type: "DRILL", Features: []odb.OdbFeature{
+			{Kind: "pad", DrillType: "plated", X: ptr(1), Y: ptr(1)},
+		}},
+	}, ViaLinks: []odb.ViaConnection{{DrillLayer: "drill", X: 1, Y: 1, Pads: []odb.ViaPadRef{
+		{LayerName: "top", NetNames: []string{"PWR", "GND"}},
+		{LayerName: "bottom", NetName: "PWR"},
+	}}}}
+	rules := Rules{NetClasses: map[string]NetClassRule{"POWER": {DesignCurrentA: 9, ViaCurrentCapacityA: 5}}}
+	for _, finding := range viaCurrentFindings(design, rules) {
+		if finding.Rule == "PCB-VIA-CURRENT-NET-AMBIGUOUS" {
+			return
+		}
+	}
+	t.Fatalf("expected ambiguous via-net attribution coverage warning")
+}
+
+func TestViaCurrentDeratingFactorMustBeWithinZeroToOne(t *testing.T) {
+	rules := Rules{NetClassAssignments: map[string]string{"PWR": "POWER"}, NetClasses: map[string]NetClassRule{
+		"POWER": {DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 1.2},
+	}}
+	findings := viaCurrentFindings(&odb.OdbDesign{}, rules)
+	for _, finding := range findings {
+		if finding.Rule == "PCB-VIA-CURRENT-CONFIG-INVALID" {
+			return
+		}
+	}
+	t.Fatalf("expected invalid derating factor warning")
+}
