@@ -298,8 +298,7 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 				if ml.Row < lo || ml.Row > hi { continue }
 				cl := byName[strings.ToLower(ml.Name)]
 				if cl == nil { continue }
-				if strings.EqualFold(strings.TrimSpace(cl.Polarity),"NEGATIVE") {
-					if !cl.CopperGeometryReconstructed { continue }
+				if cl.CopperGeometryReconstructed {
 					drillDiameter,valid:=viaDrillDiameter(drill.Symbols,hole.Symbol)
 					if !valid { continue }
 					for ci,component:=range cl.CopperComponents {
@@ -314,6 +313,7 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 					}
 					continue
 				}
+				if strings.EqualFold(strings.TrimSpace(cl.Polarity),"NEGATIVE") { continue }
 				for fi, pad := range cl.Features {
 					if pad.Kind != "pad" || pad.Polarity == "N" || pad.X == nil || pad.Y == nil || math.Hypot(*pad.X-*hole.X, *pad.Y-*hole.Y) > 0.02 { continue }
 					netName := ""
