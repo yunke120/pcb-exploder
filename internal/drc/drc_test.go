@@ -1235,8 +1235,8 @@ func TestViaCurrentFindingsRequiresEnoughQualifiedParallelVias(t *testing.T) {
 		Layers: []odb.OdbLayer{
 			{Name: "top", Type: "SIGNAL", Row: &rowTop},
 			{Name: "bottom", Type: "SIGNAL", Row: &rowBottom},
-			{Name: "drill", Type: "DRILL", Features: []odb.OdbFeature{
-				{Kind: "pad", DrillType: "plated", X: ptr(1), Y: ptr(1)},
+			{Name: "drill", Type: "DRILL", Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.3, H: 0.3}}, Features: []odb.OdbFeature{
+				{Kind: "pad", Symbol: 1, DrillType: "plated", X: ptr(1), Y: ptr(1)},
 				{Kind: "pad", DrillType: "plated", X: ptr(2), Y: ptr(2)},
 			}},
 		},
@@ -1248,7 +1248,7 @@ func TestViaCurrentFindingsRequiresEnoughQualifiedParallelVias(t *testing.T) {
 	rules := Rules{
 		NetClassAssignments: map[string]string{"PWR": "POWER"},
 		NetClasses: map[string]NetClassRule{"POWER": {
-			DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8,
+			DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8, ViaCurrentQualification: "QUAL-2026-01", ViaCurrentMinDrillDiameterMM: 0.3, ViaCurrentMaxDrillDiameterMM: 0.4,
 		}},
 	}
 	findings := viaCurrentFindings(design, rules)
@@ -1269,7 +1269,7 @@ func TestViaCurrentFindingsAcceptsSufficientParallelVias(t *testing.T) {
 	links := []odb.ViaConnection{}
 	for i := 1; i <= 3; i++ {
 		x := float64(i)
-		features = append(features, odb.OdbFeature{Kind: "pad", DrillType: "plated", X: ptr(x), Y: ptr(1)})
+		features = append(features, odb.OdbFeature{Kind: "pad", Symbol: 1, DrillType: "plated", X: ptr(x), Y: ptr(1)})
 		links = append(links, odb.ViaConnection{DrillLayer: "drill", X: x, Y: 1, Pads: []odb.ViaPadRef{
 			{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"},
 		}})
@@ -1277,7 +1277,7 @@ func TestViaCurrentFindingsAcceptsSufficientParallelVias(t *testing.T) {
 	design := &odb.OdbDesign{Layers: []odb.OdbLayer{
 		{Name: "top", Type: "SIGNAL", Row: &rowTop},
 		{Name: "bottom", Type: "SIGNAL", Row: &rowBottom},
-		{Name: "drill", Type: "DRILL", Features: features},
+		{Name: "drill", Type: "DRILL", Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.3, H: 0.3}}, Features: features},
 	}, ViaLinks: links}
 	rules := Rules{NetClassAssignments: map[string]string{"PWR": "POWER"}, NetClasses: map[string]NetClassRule{
 		"POWER": {DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8},
@@ -1292,8 +1292,8 @@ func TestViaCurrentFindingsWarnsOnAmbiguousViaNetAttribution(t *testing.T) {
 	design := &odb.OdbDesign{Layers: []odb.OdbLayer{
 		{Name: "top", Type: "SIGNAL", Row: &rowTop},
 		{Name: "bottom", Type: "SIGNAL", Row: &rowBottom},
-		{Name: "drill", Type: "DRILL", Features: []odb.OdbFeature{
-			{Kind: "pad", DrillType: "plated", X: ptr(1), Y: ptr(1)},
+		{Name: "drill", Type: "DRILL", Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.3, H: 0.3}}, Features: []odb.OdbFeature{
+			{Kind: "pad", Symbol: 1, DrillType: "plated", X: ptr(1), Y: ptr(1)},
 		}},
 	}, ViaLinks: []odb.ViaConnection{{DrillLayer: "drill", X: 1, Y: 1, Pads: []odb.ViaPadRef{
 		{LayerName: "top", NetNames: []string{"PWR", "GND"}},
