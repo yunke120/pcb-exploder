@@ -112,5 +112,23 @@ func slotPadBoundsOverlap(slot primitive,pad odb.OdbFeature,symbols map[int]odb.
 		slotMinX=math.Min(slotMinX,p[0]-slot.r); slotMaxX=math.Max(slotMaxX,p[0]+slot.r)
 		slotMinY=math.Min(slotMinY,p[1]-slot.r); slotMaxY=math.Max(slotMaxY,p[1]+slot.r)
 	}
-	return slotMaxX>=padMinX && padMaxX>=slotMinX && slotMaxY>=padMinY && padMaxY>=slotMinY
+	if !(slotMaxX>=padMinX && padMaxX>=slotMinX && slotMaxY>=padMinY && padMaxY>=slotMinY) { return false }
+	return slotPadFootprintRelated(slot,padContourRings(contours))
+}
+
+func slotPadFootprintRelated(slot primitive,contours [][][2]float64) bool {
+	path:=primitivePath(slot)
+	if len(path)<2 || len(contours)==0 { return false }
+	for _,p:=range path { if polygonContains(contours,p[0],p[1]) { return true } }
+	best:=math.Inf(1)
+	for _,ring:=range contours {
+		for i,a:=range ring {
+			b:=ring[(i+1)%len(ring)]
+			for j:=0;j+1<len(path);j++ {
+				d,_,_:=segmentPairDistance(path[j],path[j+1],a,b)
+				if d<best { best=d }
+			}
+		}
+	}
+	return best<=slot.r+1e-9
 }
