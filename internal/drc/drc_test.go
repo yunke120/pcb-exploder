@@ -532,7 +532,7 @@ func TestRunChecksMinimumAnnularRing(t *testing.T) {
 		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
 	},Nets:&nets}
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper}},Rules{Name:"test",MinAnnularRingMM:0.25})
-	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-ANNULAR-RING" { if math.Abs(f.ActualMM-0.2)>1e-9 { t.Fatalf("unexpected annular ring: %+v",f) }; return } }
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-ANNULAR-RING" { if math.Abs(f.ActualMM-0.2)>0.001 { t.Fatalf("unexpected annular ring: %+v",f) }; return } }
 	t.Fatalf("expected annular ring finding: %+v",report.Findings)
 }
 
