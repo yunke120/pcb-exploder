@@ -852,7 +852,7 @@ func TestMinimumAnnularRingUsesRectangularPadNarrowDimension(t *testing.T) {
 func TestMinimumAnnularRingDetectsDonutApertureAsZeroCopperAtCenter(t *testing.T) {
 	pad:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0),Symbol:1}
 	hole:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0)}
-	symbols:=map[int]odb.OdbSymbol{1:{Kind:"donut",W:1.0,H:1.0,D:floatPtr(1.0),Inner:floatPtr(0.6)}}
+	symbols:=map[int]odb.OdbSymbol{1:{Kind:"donut",W:1.0,H:1.0,D:ptr(1.0),Inner:ptr(0.6)}}
 	ring,ok:=minimumAnnularRingWidth(pad,hole,symbols,0.4)
 	if !ok || ring!=0 { t.Fatalf("expected zero annular ring for bore inside donut aperture, got %.4f (ok=%v)",ring,ok) }
 }
@@ -860,7 +860,7 @@ func TestMinimumAnnularRingDetectsDonutApertureAsZeroCopperAtCenter(t *testing.T
 func TestMinimumAnnularRingRespectsRotatedOvalPad(t *testing.T) {
 	pad:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0),Symbol:1}
 	hole:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0)}
-	symbols:=map[int]odb.OdbSymbol{1:{Kind:"oval",W:1.0,H:0.5,Rot:floatPtr(45)}}
+	symbols:=map[int]odb.OdbSymbol{1:{Kind:"oval",W:1.0,H:0.5,Rot:ptr(45)}}
 	ring,ok:=minimumAnnularRingWidth(pad,hole,symbols,0.4)
 	if !ok || ring<=0 || ring>0.06 { t.Fatalf("expected minimum ring near oval minor radius minus bore radius, got %.4f (ok=%v)",ring,ok) }
 }
