@@ -9,7 +9,7 @@ import (
 	"pcb-exploder/internal/odb"
 )
 
-type pathNode struct { point [2]float64; distance float64; index int }
+type pathNode struct { point [2]float64; distance float64; node int; index int }
 type pathQueue []pathNode
 func (q pathQueue) Len() int { return len(q) }
 func (q pathQueue) Less(i,j int) bool { return q[i].distance < q[j].distance }
@@ -38,13 +38,13 @@ func shortestBoardSurfacePath(start,end [2]float64, profile []odb.OdbContour) (f
 	for i:=range dist { dist[i]=inf; prev[i]=-1 }; dist[0]=0
 	q:=&pathQueue{{point:start,distance:0,index:0}}; heap.Init(q)
 	for q.Len()>0 {
-		cur:=heap.Pop(q).(pathNode); u:=cur.index
+		cur:=heap.Pop(q).(pathNode); u:=cur.node
 		if visited[u] { continue }; visited[u]=true
 		if u==1 { break }
 		for v:=range nodes {
 			if v==u || visited[v] || !surfaceSegmentVisible(nodes[u],nodes[v],profile) { continue }
 			nd:=dist[u]+pointDistance(nodes[u],nodes[v])
-			if nd+1e-10<dist[v] { dist[v]=nd; prev[v]=u; heap.Push(q,pathNode{point:nodes[v],distance:nd,index:v}) }
+			if nd+1e-10<dist[v] { dist[v]=nd; prev[v]=u; heap.Push(q,pathNode{point:nodes[v],distance:nd,node:v}) }
 		}
 	}
 	if dist[1]==inf { return 0,nil,false }
