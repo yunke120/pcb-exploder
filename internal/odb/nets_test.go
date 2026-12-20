@@ -193,7 +193,7 @@ func TestBuildViaConnectivityAndCrossLayerShort(t *testing.T) {
 	bottom:=OdbLayer{Name:"bottom",Type:"SIGNAL",Features:[]OdbFeature{padBottom},Nets:&[]Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}}
 	drill:=OdbLayer{Name:"via1",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{Kind:"pad",X:fp(1),Y:fp(2),DrillType:"via"}}}
 	copper:=[]MatrixLayer{{Name:"top",Type:"SIGNAL",Row:1},{Name:"bottom",Type:"SIGNAL",Row:3}}
-	links,shorts:=buildViaConnectivity([]OdbLayer{top,bottom,drill},copper)
+	links,shorts:=buildViaConnectivity([]OdbLayer{top,bottom,drill},copper,nil)
 	if len(links)!=1 || len(links[0].Pads)!=2 { t.Fatalf("expected one two-layer via link, got %#v",links) }
 	if len(shorts)!=1 || len(shorts[0].NetNames)!=2 { t.Fatalf("different net names across via must be reported as short, got %#v",shorts) }
 }
@@ -204,7 +204,7 @@ func TestBuildViaConnectivitySkipsNonPlatedAndBackdrill(t *testing.T) {
 	nonplated:=OdbLayer{Name:"npth",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{Kind:"pad",X:fp(0),Y:fp(0),DrillType:"non_plated"}}}
 	backdrill:=OdbLayer{Name:"bd",Type:"DRILL",AddType:"BACKDRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{Kind:"pad",X:fp(0),Y:fp(0),DrillType:"via"}}}
 	copper:=[]MatrixLayer{{Name:"top",Type:"SIGNAL",Row:1},{Name:"bottom",Type:"SIGNAL",Row:2}}
-	links,_:=buildViaConnectivity([]OdbLayer{a,b,nonplated,backdrill},copper)
+	links,_:=buildViaConnectivity([]OdbLayer{a,b,nonplated,backdrill},copper,nil)
 	if len(links)!=0 { t.Fatalf("non-plated and backdrill features must not create through connections, got %#v",links) }
 }
 
