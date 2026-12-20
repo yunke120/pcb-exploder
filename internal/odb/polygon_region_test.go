@@ -91,3 +91,45 @@ func TestReconstructNegativeLayerPreservesDisconnectedComponents(t *testing.T) {
 	if len(region.Components)!=2 { t.Fatalf("expected two disconnected copper components, got %+v",region.Components) }
 	if len(region.Components[0].Contours)==0 || len(region.Components[1].Contours)==0 { t.Fatalf("component contours missing: %+v",region.Components) }
 }
+
+
+func TestAssignPositiveCopperNetsMapsReconstructedComponents(t *testing.T) {
+	layer:=OdbLayer{
+		Polarity:"POSITIVE",
+		Symbols:map[int]OdbSymbol{1:{Kind:"square",W:2,H:2}},
+		Features:[]OdbFeature{
+			{Kind:"pad",Symbol:1,Polarity:"P",X:regionFloat(2),Y:regionFloat(2)},
+			{Kind:"pad",Symbol:1,Polarity:"P",X:regionFloat(8),Y:regionFloat(2)},
+			{Kind:"pad",Symbol:1,Polarity:"N",X:regionFloat(2),Y:regionFloat(2)},
+		},
+		Nets:&[]Net{
+			{ID:0,Name:"GND",Explicit:true,PrimitiveIdxs:[]int{0}},
+			{ID:1,Name:"VIN",Explicit:true,PrimitiveIdxs:[]int{1}},
+		},
+		CopperComponents:[]OdbCopperComponent{
+			{Index:0,Contours:[]OdbContour{squareContour(1,1,3,3,"I")}},
+			{Index:1,Contours:[]OdbContour{squareContour(7,1,9,3,"I")}},
+		},
+	}
+	warnings:=AssignPositiveCopperNets(&layer)
+	if layer.CopperComponents[0].NetName!="GND" || layer.CopperComponents[1].NetName!="VIN" { t.Fatalf("component net attribution mismatch: %+v",layer.CopperComponents) }
+	if len(warnings)!=0 { t.Fatalf("fully attributed components should not warn: %v",warnings) }
+}
+
+func TestAssignPositiveCopperNetsDetectsMergedDifferentNets(t *testing.T) {
+	layer:=OdbLayer{
+		Polarity:"POSITIVE",
+		Symbols:map[int]OdbSymbol{1:{Kind:"square",W:2,H:2}},
+		Features:[]OdbFeature{
+			{Kind:"pad",Symbol:1,Polarity:"P",X:regionFloat(2),Y:regionFloat(2)},
+			{Kind:"pad",Symbol:1,Polarity:"P",X:regionFloat(4),Y:regionFloat(2)},
+		},
+		Nets:&[]Net{
+			{ID:0,Name:"GND",Explicit:true,PrimitiveIdxs:[]int{0}},
+			{ID:1,Name:"VIN",Explicit:true,PrimitiveIdxs:[]int{1}},
+		},
+		CopperComponents:[]OdbCopperComponent{{Index:0,Contours:[]OdbContour{squareContour(1,1,5,3,"I")}}},
+	}
+	AssignPositiveCopperNets(&layer)
+	if !layer.CopperComponents[0].NetConflict || len(layer.CopperComponents[0].NetNames)!=2 { t.Fatalf("merged component must preserve both net owners as a conflict: %+v",layer.CopperComponents[0]) }
+}
