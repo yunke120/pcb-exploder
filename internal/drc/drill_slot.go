@@ -39,6 +39,11 @@ func drillSlotClearanceFindings(design *odb.OdbDesign,rules Rules) []Finding {
 					findings=append(findings,Finding{ID:fmt.Sprintf("DRILL-SLOT-NET-%s-%d",drill.Name,fi),Severity:"warning",Rule:"PCB-DRILL-SLOT-NET-UNRESOLVED",Layer:drill.Name,Message:"镀铜线槽/弧槽未解析到 FID H 网络，跳过异网铜间距检查"})
 					continue
 				}
+				if len(holeNets)>1 {
+					severity:="warning"; if rules.CheckNetConflicts { severity="error" }
+					findings=append(findings,Finding{ID:fmt.Sprintf("DRILL-SLOT-NET-CONFLICT-%s-%d",drill.Name,fi),Severity:severity,Rule:"PCB-DRILL-NET-CONFLICT",Layer:drill.Name,NetA:firstSorted(holeNets),Message:"同一镀铜槽孔被多个 EDA FID H 网络归属，异网间距检查跳过："+strings.Join(sortedKeys(holeNets),", "),X:slot.x1,Y:slot.y1})
+					continue
+				}
 				if rules.MinAnnularRingMM>0 {
 					findings=append(findings,Finding{ID:fmt.Sprintf("DRILL-SLOT-ANNULAR-%s-%d",drill.Name,fi),Severity:"warning",Rule:"PCB-ANNULAR-RING-SLOT-UNSUPPORTED",Layer:drill.Name,Message:"已解析槽孔几何，但镀铜槽孔的局部孔环宽度尚未实现"})
 				}
