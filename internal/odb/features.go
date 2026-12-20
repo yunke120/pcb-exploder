@@ -237,8 +237,8 @@ func parseFeatures(text string) parsedFeatures {
 						continue
 					}
 					start := cur[len(cur)-1]
-					endX, endY := pf(pp[1])*inchToMm, pf(pp[2])*inchToMm
-					centerX, centerY := pf(pp[3])*inchToMm, pf(pp[4])*inchToMm
+					endX, endY := pf(pp[1])*coordinateScale, pf(pp[2])*coordinateScale
+					centerX, centerY := pf(pp[3])*coordinateScale, pf(pp[4])*coordinateScale
 					arcPoints, ok := flattenSurfaceArc(start[0], start[1], endX, endY, centerX, centerY, strings.EqualFold(pp[5], "Y"))
 					if !ok {
 						geometryIncomplete = true
