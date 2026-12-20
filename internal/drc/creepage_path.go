@@ -24,10 +24,8 @@ func (q *pathQueue) Pop() interface{} { old:=*q; n:=old[len(old)-1]; *q=old[:len
 func shortestBoardSurfacePath(start,end [2]float64, profile []odb.OdbContour) (float64,[][2]float64,bool) {
 	if len(profile)==0 || !pointOnBoardMaterial(start,profile) || !pointOnBoardMaterial(end,profile) { return 0,nil,false }
 	nodes:=[][2]float64{start,end}
-	for _,c:=range profile {
-		for _,raw:=range c.Points {
-			if len(raw)>=2 && finitePoint([2]float64{raw[0],raw[1]}) { nodes=append(nodes,[2]float64{raw[0],raw[1]}) }
-		}
+	for _,p:=range surfaceVisibilityVertices(profile) {
+		if pointDistance(p,start)>1e-9 && pointDistance(p,end)>1e-9 { nodes=append(nodes,p) }
 	}
 	if len(nodes)==2 {
 		if surfaceSegmentVisible(start,end,profile) { return pointDistance(start,end),[][2]float64{start,end},true }
@@ -171,4 +169,33 @@ func primitiveSurfaceEndpoints(a,b primitive) ([2]float64,[2]float64,bool) {
 		}
 	} }
 	return bestA,bestB,!math.IsInf(best,1) && finitePoint(bestA) && finitePoint(bestB)
+}
+
+
+// surfaceVisibilityVertices keeps only polygon vertices where a shortest path
+// may need to turn: convex corners of cut-outs and reflex corners of the board
+// outline. Convex outer corners and reflex hole corners cannot improve a
+// shortest path through the free surface.
+func surfaceVisibilityVertices(profile []odb.OdbContour) [][2]float64 {
+	out:=[][2]float64{}
+	seen:=map[[2]int64]bool{}
+	for _,contour:=range profile {
+		ring:=contourPoints(contour)
+		if len(ring)<3 { continue }
+		area2:=0.0
+		for i,p:=range ring { q:=ring[(i+1)%len(ring)]; area2+=p[0]*q[1]-q[0]*p[1] }
+		if math.Abs(area2)<1e-12 { continue }
+		for i,p:=range ring {
+			prev:=ring[(i+len(ring)-1)%len(ring)]
+			next:=ring[(i+1)%len(ring)]
+			cross:=(p[0]-prev[0])*(next[1]-p[1])-(p[1]-prev[1])*(next[0]-p[0])
+			if math.Abs(cross)<1e-10 { continue }
+			isHole:=strings.EqualFold(contour.Type,"H")
+			turnsTowardObstacle:=cross*area2>0
+			if (!isHole && turnsTowardObstacle) || (isHole && !turnsTowardObstacle) { continue }
+			key:=[2]int64{int64(math.Round(p[0]*1e8)),int64(math.Round(p[1]*1e8))}
+			if !seen[key] { seen[key]=true; out=append(out,p) }
+		}
+	}
+	return out
 }
