@@ -266,6 +266,71 @@ func parseDrillTools(text string) map[int]string {
 
 // buildViaConnectivity only accepts explicitly plated or VIA drill features.
 // Drill span comes from matrix START_NAME/END_NAME; empty span means outermost copper layers.
+func buildSlotViaRefs(drill OdbLayer,hole OdbFeature,lo,hi int,copper []MatrixLayer,byName map[string]*OdbLayer,edaData *EDAData) ([]ViaPadRef,[]string) {
+	diameter,ok:=viaDrillDiameter(drill.Symbols,hole.Symbol)
+	if !ok { return nil,nil }
+	var path [][2]float64
+	if hole.Kind=="line" {
+		if hole.X1==nil || hole.Y1==nil || hole.X2==nil || hole.Y2==nil { return nil,nil }
+		path=[][2]float64{{*hole.X1,*hole.Y1},{*hole.X2,*hole.Y2}}
+	} else {
+		path=arcPolyline(&hole,drill.Symbols)
+	}
+	if len(path)<2 { return nil,nil }
+	pads:=make([]ViaPadRef,0)
+	holeNetNames:=make([]string,0)
+	if edaData!=nil && hole.SourceIndex>=0 {
+		for _,assignment:=range edaData.FeatureAssignments(drill.Name,"H")[hole.SourceIndex] {
+			if assignment.FeatureType=="H" && assignment.NetName!="" { holeNetNames=append(holeNetNames,assignment.NetName) }
+		}
+		holeNetNames=uniqueSortedStrings(holeNetNames)
+	}
+	for _,ml:=range copper {
+		if ml.Row<lo || ml.Row>hi { continue }
+		cl:=byName[strings.ToLower(ml.Name)]
+		if cl==nil { continue }
+		if cl.CopperGeometryReconstructed {
+			for ci,component:=range cl.CopperComponents {
+				if !CopperComponentTouchesPolyline(component,path,diameter/2) { continue }
+				componentIndex:=ci
+				names:=append([]string(nil),component.NetNames...)
+				if component.NetName!="" { names=append(names,component.NetName) }
+				names=uniqueSortedStrings(names)
+				netName:=""; if len(names)==1 { netName=names[0] }
+				pads=append(pads,ViaPadRef{LayerName:cl.Name,FeatureIndex:-1,ComponentIndex:&componentIndex,NetName:netName,NetNames:names})
+			}
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(cl.Polarity),"NEGATIVE") { continue }
+		for fi,feature:=range cl.Features {
+			if strings.EqualFold(strings.TrimSpace(feature.Polarity),"N") { continue }
+			if !CopperFeatureTouchesPolyline(feature,cl.Symbols,path,diameter/2) { continue }
+			names:=make([]string,0)
+			if cl.Nets!=nil {
+				for _,net:=range *cl.Nets {
+					contains:=false
+					for _,idx:=range net.PrimitiveIdxs { if idx==fi { contains=true; break } }
+					if !contains { continue }
+					if net.Conflict { names=append(names,net.ConflictNetNames...) } else if net.Explicit { names=append(names,net.Name) }
+				}
+			}
+			names=uniqueSortedStrings(names)
+			netName:=""; if len(names)==1 { netName=names[0] }
+			pads=append(pads,ViaPadRef{LayerName:cl.Name,FeatureIndex:fi,NetName:netName,NetNames:names})
+		}
+	}
+	return pads,holeNetNames
+}
+
+func slotAnchorX(hole OdbFeature) float64 {
+	if hole.X1!=nil { return *hole.X1 }
+	return 0
+}
+func slotAnchorY(hole OdbFeature) float64 {
+	if hole.Y1!=nil { return *hole.Y1 }
+	return 0
+}
+
 func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAData) ([]ViaConnection, []ShortCircuit) {
 	byName := make(map[string]*OdbLayer)
 	for i := range layers { byName[strings.ToLower(layers[i].Name)] = &layers[i] }
@@ -287,11 +352,31 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 		holeAssignments:=map[int][]EDAFeatureAssignment{}
 		if edaData!=nil { holeAssignments=edaData.FeatureAssignments(drill.Name,"H") }
 		for _, hole := range drill.Features {
-			if hole.Kind != "pad" || hole.X == nil || hole.Y == nil { continue }
 			typ := strings.ToLower(strings.TrimSpace(hole.DrillType))
 			typ = strings.ReplaceAll(strings.ReplaceAll(typ,"_",""),"-","")
 			if typ=="pth" { typ="plated" }
 			if typ != "plated" && typ != "via" { continue }
+			if (hole.Kind=="line" || hole.Kind=="arc") && typ=="plated" {
+				pads,holeNetNames:=buildSlotViaRefs(drill,hole,lo,hi,copper,byName,edaData)
+				seenLayers:=map[string]bool{}
+				seenNames:=map[string]bool{}
+				names:=make([]string,0)
+				for _,name:=range holeNetNames { if name!="" && !seenNames[name] { seenNames[name]=true; names=append(names,name) } }
+				for _,pad:=range pads {
+					seenLayers[strings.ToLower(pad.LayerName)]=true
+					candidates:=pad.NetNames
+					if len(candidates)==0 && pad.NetName!="" { candidates=[]string{pad.NetName} }
+					for _,name:=range candidates { if name!="" && !seenNames[name] { seenNames[name]=true; names=append(names,name) } }
+				}
+				if len(seenLayers)>=2 {
+					links=append(links,ViaConnection{DrillLayer:drill.Name,DrillType:typ,X:slotAnchorX(hole),Y:slotAnchorY(hole),StartLayer:start,EndLayer:end,Pads:pads,HoleNetNames:holeNetNames})
+				}
+				if len(names)>1 {
+					shorts=append(shorts,ShortCircuit{DrillLayer:drill.Name,X:slotAnchorX(hole),Y:slotAnchorY(hole),NetNames:names,Pads:pads})
+				}
+				continue
+			}
+			if hole.Kind != "pad" || hole.X == nil || hole.Y == nil { continue }
 			pads := make([]ViaPadRef, 0)
 			seenLayers := make(map[string]bool)
 			for _, ml := range copper {
