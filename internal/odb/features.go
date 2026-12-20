@@ -49,6 +49,9 @@ func parseFeatures(text string) parsedFeatures {
 	maxX := math.Inf(-1)
 	maxY := math.Inf(-1)
 	color := ""
+	// ODB++ feature coordinates follow the file UNITS directive. If absent,
+	// the product-model default is imperial; this parser retains that legacy default.
+	coordinateScale, symbolScale := featureUnitScales(text)
 	attrNames := make(map[int]string)
 	attrTexts := make(map[int]string)
 
@@ -73,7 +76,7 @@ func parseFeatures(text string) parsedFeatures {
 		if m := reSymDef.FindStringSubmatch(line); m != nil {
 			idx, ok := jsParseInt(m[1])
 			if ok {
-				symbols[idx] = parseSymbol(m[2])
+				symbols[idx] = parseSymbolWithScale(m[2], symbolScale)
 			}
 			i++
 			continue
@@ -103,8 +106,8 @@ func parseFeatures(text string) parsedFeatures {
 			sourceFeatureIndex++
 		}
 		if code == "P" && len(parts) >= 5 {
-			x := pf(parts[1]) * inchToMm
-			y := pf(parts[2]) * inchToMm
+			x := pf(parts[1]) * coordinateScale
+			y := pf(parts[2]) * coordinateScale
 			pol := "P"
 			if parts[4] == "N" {
 				pol = "N"
@@ -127,10 +130,10 @@ func parseFeatures(text string) parsedFeatures {
 			continue
 		}
 		if code == "L" && len(parts) >= 7 {
-			x1 := pf(parts[1]) * inchToMm
-			y1 := pf(parts[2]) * inchToMm
-			x2 := pf(parts[3]) * inchToMm
-			y2 := pf(parts[4]) * inchToMm
+			x1 := pf(parts[1]) * coordinateScale
+			y1 := pf(parts[2]) * coordinateScale
+			x2 := pf(parts[3]) * coordinateScale
+			y2 := pf(parts[4]) * coordinateScale
 			pol := "P"
 			if parts[6] == "N" {
 				pol = "N"
@@ -149,12 +152,12 @@ func parseFeatures(text string) parsedFeatures {
 			continue
 		}
 		if code == "A" && len(parts) >= 9 {
-			x1 := pf(parts[1]) * inchToMm
-			y1 := pf(parts[2]) * inchToMm
-			x2 := pf(parts[3]) * inchToMm
-			y2 := pf(parts[4]) * inchToMm
-			cx := pf(parts[5]) * inchToMm
-			cy := pf(parts[6]) * inchToMm
+			x1 := pf(parts[1]) * coordinateScale
+			y1 := pf(parts[2]) * coordinateScale
+			x2 := pf(parts[3]) * coordinateScale
+			y2 := pf(parts[4]) * coordinateScale
+			cx := pf(parts[5]) * coordinateScale
+			cy := pf(parts[6]) * coordinateScale
 			pol := "P"
 			if parts[8] == "N" {
 				pol = "N"
@@ -195,8 +198,8 @@ func parseFeatures(text string) parsedFeatures {
 					// 每个 OB 开始一个独立岛/孔轮廓；轮廓类型决定语义，
 					// DRC 对完整轮廓集合采用 even-odd 填充，支持任意嵌套层级。
 					pp := strings.Fields(l2)
-					x := pf(argOrEmpty(pp, 1)) * inchToMm
-					y := pf(argOrEmpty(pp, 2)) * inchToMm
+					x := pf(argOrEmpty(pp, 1)) * coordinateScale
+					y := pf(argOrEmpty(pp, 2)) * coordinateScale
 					polyType := strings.ToUpper(argOrEmpty(pp, 3))
 					if polyType != "I" && polyType != "H" { geometryIncomplete = true }
 					c := [][]float64{{x, y}}
@@ -227,8 +230,8 @@ func parseFeatures(text string) parsedFeatures {
 				}
 				if strings.HasPrefix(l2, "OS") {
 					pp := strings.Fields(l2)
-					x := pf(argOrEmpty(pp, 1)) * inchToMm
-					y := pf(argOrEmpty(pp, 2)) * inchToMm
+					x := pf(argOrEmpty(pp, 1)) * coordinateScale
+					y := pf(argOrEmpty(pp, 2)) * coordinateScale
 					if cur != nil {
 						// Go 的 append 扩容会更换底层数组（JS 的 push 是引用语义），
 						// 必须把新切片写回 contours，否则轮廓点会丢失
