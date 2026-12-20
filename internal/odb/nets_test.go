@@ -49,6 +49,33 @@ func TestComputeOdbNetsJoinsTTracks(t *testing.T) {
 	}
 }
 
+func TestComputeOdbNetsDoesNotSnapAcrossRealClearanceGap(t *testing.T) {
+	layer := testLayer(
+		OdbFeature{Kind: "pad", Symbol: 1, Polarity: "P", X: fp(0), Y: fp(0)},
+		testLine(0, 0, 1, 0),
+		testLine(1.05, 0, 2.05, 0),
+		OdbFeature{Kind: "pad", Symbol: 1, Polarity: "P", X: fp(2.05), Y: fp(0)},
+	)
+	// 20 um copper width on each trace leaves a 30 um physical gap.
+	layer.Symbols[1] = OdbSymbol{Kind: "round", W: 0.02, H: 0.02, D: fp(0.02)}
+	nl := &Netlist{
+		NetNames: []string{"", "AGND", "+12V7"},
+		Seeds: []NetlistSeed{
+			{Netref: 1, X: 0, Y: 0},
+			{Netref: 2, X: 2.05, Y: 0},
+		},
+	}
+	nets := ComputeOdbNets(&layer, nl)
+	if len(nets) != 2 {
+		t.Fatalf("traces separated by a real copper gap must remain two nets, got %#v", nets)
+	}
+	for _, net := range nets {
+		if net.Conflict {
+			t.Fatalf("a geometric clearance gap must not create a net conflict: %#v", nets)
+		}
+	}
+}
+
 func TestComputeOdbNetsDoesNotJoinSeparatedTracks(t *testing.T) {
 	layer := testLayer(
 		testLine(0, 0, 10, 0),
