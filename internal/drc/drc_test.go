@@ -387,7 +387,7 @@ func TestNegativePolarityLayerSkipsCopperGeometryChecks(t *testing.T) {
 	}
 }
 
-func TestNegativePolarityFeatureDisablesLayerGeometryChecks(t *testing.T) {
+func TestNegativePolarityFeatureUsesReconstructedCopperGeometry(t *testing.T) {
 	nets := []odb.Net{
 		{ID: 1, Name: "VIN", Explicit: true, PrimitiveIdxs: []int{0}},
 		{ID: 2, Name: "GND", Explicit: true, PrimitiveIdxs: []int{1, 2}},
@@ -402,21 +402,23 @@ func TestNegativePolarityFeatureDisablesLayerGeometryChecks(t *testing.T) {
 		},
 		Nets: &nets,
 	}
+	region,err:=odb.ReconstructCopperRegion(layer,nil)
+	if err!=nil { t.Fatal(err) }
+	layer.CopperContours=region.Contours
+	layer.CopperComponents=region.Components
+	layer.CopperGeometryReconstructed=true
+	odb.AssignPositiveCopperNets(&layer)
 	report := Run(&odb.OdbDesign{Layers: []odb.OdbLayer{layer}}, Rules{
 		Name: "test", MinTrackWidthMM: 0.2, MinClearanceMM: 0.2,
 	})
-	if report.Summary.Errors != 0 {
-		t.Fatalf("layer containing negative features must not emit potentially misleading geometry findings: %+v", report.Findings)
+	foundClearance:=false
+	foundWidthCoverage:=false
+	for _,finding:=range report.Findings {
+		if finding.Rule=="PCB-MIN-COPPER-CLEARANCE" { foundClearance=true }
+		if finding.Rule=="PCB-TRACK-WIDTH-CHECK-PARTIAL" { foundWidthCoverage=true }
 	}
-	if report.Summary.Warnings < 2 {
-		t.Fatalf("expected per-feature and layer-level negative-polarity warnings, got %+v", report.Findings)
-	}
-	var layerWarning bool
-	for _, finding := range report.Findings {
-		if finding.Rule != "DRC-GEOMETRY-UNSUPPORTED" { t.Fatalf("unexpected finding: %+v", finding) }
-		if finding.Message == "本层包含负极性图元；在完成与正极性铜图形的布尔差集重建前，本层不执行网名冲突、线宽和间距判定，避免将被挖除的区域误判为实际铜箔" { layerWarning = true }
-	}
-	if !layerWarning { t.Fatalf("missing layer-level negative-feature warning: %+v", report.Findings) }
+	if !foundClearance { t.Fatalf("reconstructed P/N copper should be checked for inter-net clearance: %+v",report.Findings) }
+	if !foundWidthCoverage { t.Fatalf("track-width coverage gap after negative-feature clipping must be explicit: %+v",report.Findings) }
 }
 
 
@@ -1118,6 +1120,7 @@ func TestRunDoesNotWarnForFullyMappedNegativeCopperComponents(t *testing.T) {
 func TestRunChecksClearanceOnReconstructedPositiveCopperComponents(t *testing.T) {
 	layer:=odb.OdbLayer{
 		Name:"TOP",Polarity:"POSITIVE",CopperGeometryReconstructed:true,
+		Features:[]odb.OdbFeature{{Kind:"surface",Polarity:"N"}},
 		CopperComponents:[]odb.OdbCopperComponent{
 			{Index:0,NetName:"GND",NetNames:[]string{"GND"},Contours:[]odb.OdbContour{{Type:"I",Points:[][]float64{{0,0},{1,0},{1,1},{0,1},{0,0}}}}},
 			{Index:1,NetName:"VIN",NetNames:[]string{"VIN"},Contours:[]odb.OdbContour{{Type:"I",Points:[][]float64{{1.1,0},{2.1,0},{2.1,1},{1.1,1},{1.1,0}}}}},
