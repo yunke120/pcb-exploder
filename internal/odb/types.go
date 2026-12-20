@@ -134,8 +134,8 @@ type OdbDesign struct {
 	EDAData *EDAData `json:"-"`
 	EDADataError string `json:"edaDataError,omitempty"`
 	Profile  *ViewBox   `json:"profile,omitempty"`
-	ProfileContours []OdbContour `json:"-"`
-	ProfileGeometryIncomplete bool `json:"-"`
+	ProfileContours []OdbContour `json:"profileContours,omitempty"`
+	ProfileGeometryIncomplete bool `json:"profileGeometryIncomplete,omitempty"`
 	NetNames []string   `json:"netNames"`
 	ViaLinks []ViaConnection `json:"viaLinks,omitempty"`
 	ShortCircuits []ShortCircuit `json:"shortCircuits,omitempty"`
