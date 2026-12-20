@@ -140,6 +140,7 @@ type FileEntry struct {
 type ViaPadRef struct {
 	LayerName string `json:"layerName"`
 	FeatureIndex int `json:"featureIndex"`
+	ComponentIndex *int `json:"componentIndex,omitempty"`
 	NetName string `json:"netName,omitempty"`
 	NetNames []string `json:"netNames,omitempty"`
 }
