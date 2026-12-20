@@ -109,6 +109,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	if rules.MinAnnularRingMM > 0 || rules.MinDrillToCopperClearanceMM > 0 {
 		report.Findings = append(report.Findings, drillFindings(design, rules)...)
 	}
+	if rules.MinAnnularRingMM>0 {
+		report.Findings=append(report.Findings,drillSlotAnnularRingFindings(design,rules)...)
+	}
 	if rules.MinDrillToCopperClearanceMM>0 {
 		report.Findings=append(report.Findings,drillSlotClearanceFindings(design,rules)...)
 	}
