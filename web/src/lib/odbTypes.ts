@@ -83,6 +83,7 @@ export interface OdbDesign {
 export interface ViaPadRef {
   layerName: string
   featureIndex: number
+  componentIndex?: number
   netName?: string
   netNames?: string[]
 }
