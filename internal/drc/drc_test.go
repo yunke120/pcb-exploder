@@ -839,3 +839,28 @@ func TestNegativePlaneViaCoverageDoesNotWarnWhenNoPlatedViaSpansPlane(t *testing
 	findings:=negativePlaneViaCoverageFindings(design)
 	if len(findings)!=0 { t.Fatalf("unexpected warning for a via not spanning the plane: %+v",findings) }
 }
+
+func TestMinimumAnnularRingUsesRectangularPadNarrowDimension(t *testing.T) {
+	pad:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0)}
+	hole:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0)}
+	symbols:=map[int]odb.OdbSymbol{1:{Kind:"rect",W:1.0,H:0.5}}
+	pad.Symbol=1
+	ring,ok:=minimumAnnularRingWidth(pad,hole,symbols,0.4)
+	if !ok || math.Abs(ring-0.05)>0.01 { t.Fatalf("expected narrow-side annular ring ~0.05 mm, got %.4f (ok=%v)",ring,ok) }
+}
+
+func TestMinimumAnnularRingDetectsDonutApertureAsZeroCopperAtCenter(t *testing.T) {
+	pad:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0),Symbol:1}
+	hole:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0)}
+	symbols:=map[int]odb.OdbSymbol{1:{Kind:"donut",W:1.0,H:1.0,D:floatPtr(1.0),Inner:floatPtr(0.6)}}
+	ring,ok:=minimumAnnularRingWidth(pad,hole,symbols,0.4)
+	if !ok || ring!=0 { t.Fatalf("expected zero annular ring for bore inside donut aperture, got %.4f (ok=%v)",ring,ok) }
+}
+
+func TestMinimumAnnularRingRespectsRotatedOvalPad(t *testing.T) {
+	pad:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0),Symbol:1}
+	hole:=odb.OdbFeature{Kind:"pad",X:ptr(0),Y:ptr(0)}
+	symbols:=map[int]odb.OdbSymbol{1:{Kind:"oval",W:1.0,H:0.5,Rot:floatPtr(45)}}
+	ring,ok:=minimumAnnularRingWidth(pad,hole,symbols,0.4)
+	if !ok || ring<=0 || ring>0.06 { t.Fatalf("expected minimum ring near oval minor radius minus bore radius, got %.4f (ok=%v)",ring,ok) }
+}
