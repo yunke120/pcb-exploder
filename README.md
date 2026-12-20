@@ -241,3 +241,6 @@ W = A / tCu
 
  
 跨层电气连接图仍只将圆形镀铜孔纳入 Via 连接。镀铜线槽/弧槽虽已参与几何间距和孔环检查，但暂未纳入 board-level Via 连接及跨层短路图；若其跨越多个铜层，DRC 会额外输出覆盖 warning。
+
+ 
+对于明确标记为 PLATED/VIA 的圆形钻孔，若其跨越至少两个铜层但没有形成至少两个铜层连接引用，DRC 会报告 `PCB-VIA-CONNECTIVITY-INCOMPLETE`，避免因 Via 匹配失败而静默漏掉跨层连接检查。
