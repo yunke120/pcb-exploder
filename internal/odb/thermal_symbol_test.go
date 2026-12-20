@@ -52,3 +52,23 @@ func TestMalformedThermalPrefixDoesNotDowngradeToUnknownPad(t *testing.T) {
 	sym:=parseSymbolWithScale("o_ths5x3x0.5x90x90x1",micronToMm)
 	if sym.Kind!="thermal" { t.Fatalf("malformed thermal must remain explicitly unsupported thermal, got %+v",sym) }
 }
+
+func TestSquareThermalPadReconstructsFourCopperSectors(t *testing.T) {
+	sym,ok:=parseThermalSymbol("s_ths60x40x45x4x10")
+	if !ok { t.Fatal("square thermal should parse") }
+	contours:=padContours(sym)
+	if len(contours)!=4 { t.Fatalf("expected four disconnected square thermal sectors, got %d",len(contours)) }
+	contains:=func(x,y float64) bool { for _,p:=range contours { if pointInPoly(p,x,y) { return true } }; return false }
+	if !contains(0,0.65) { t.Fatal("top copper sector should remain between the inner and outer square") }
+	if contains(0.6,0.6) { t.Fatal("45-degree spoke gap should be removed from the copper image") }
+}
+
+func TestSquareRoundThermalUsesCircularInnerClearance(t *testing.T) {
+	sym,ok:=parseThermalSymbol("sr_ths60x40x45x4x10")
+	if !ok { t.Fatal("square-round thermal should parse") }
+	contours:=padContours(sym)
+	if len(contours)!=4 { t.Fatalf("expected four square-round sectors, got %d",len(contours)) }
+	contains:=func(x,y float64) bool { for _,p:=range contours { if pointInPoly(p,x,y) { return true } }; return false }
+	if contains(0,0) { t.Fatal("inner circular clearance must remain empty") }
+	if !contains(0,0.65) { t.Fatal("square outer copper sector should remain") }
+}
