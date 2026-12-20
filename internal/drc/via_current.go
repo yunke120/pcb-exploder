@@ -196,10 +196,16 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 					net, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM, classRule.ViaCurrentStartLayer, classRule.ViaCurrentEndLayer),
 			})
 		}
-		// Only enforce a zero-via requirement when the net is actually present on
-		// both configured copper layers. A single-layer net does not need a via.
-		if actual >= required || !netPresentOnLayer(design, net, classRule.ViaCurrentStartLayer) ||
-			!netPresentOnLayer(design, net, classRule.ViaCurrentEndLayer) {
+		if actual >= required {
+			continue
+		}
+		// When no via was recognized at all, require evidence that the net is
+		// present on both configured copper layers. A single-layer net does not
+		// need an inter-layer via. If at least one via candidate exists, its own
+		// connectivity record is sufficient evidence to enforce the count.
+		if len(candidates[net]) == 0 &&
+			(!netPresentOnLayer(design, net, classRule.ViaCurrentStartLayer) ||
+				!netPresentOnLayer(design, net, classRule.ViaCurrentEndLayer)) {
 			continue
 		}
 		link := firstQualified
