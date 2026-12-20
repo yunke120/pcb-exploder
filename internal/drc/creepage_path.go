@@ -74,6 +74,9 @@ func pointOnRingBoundary(p [2]float64, ring [][2]float64) bool {
 }
 
 func surfaceSegmentVisible(a,b [2]float64, profile []odb.OdbContour) bool {
+	// A routed cut-out that touches the outer profile must not create a
+	// zero-width topological bridge between the two sides of the cut.
+	if pointOnHoleOuterIntersection(a,profile) || pointOnHoleOuterIntersection(b,profile) { return false }
 	// Split the candidate segment at every profile-edge intersection and test
 	// one point in each open interval. Unlike raster sampling, this cannot step
 	// over a narrow routed slot or a small board-profile notch.
@@ -198,4 +201,15 @@ func surfaceVisibilityVertices(profile []odb.OdbContour) [][2]float64 {
 		}
 	}
 	return out
+}
+
+
+func pointOnHoleOuterIntersection(p [2]float64, profile []odb.OdbContour) bool {
+	onOuter,onHole:=false,false
+	for _,contour:=range profile {
+		if !pointOnRingBoundary(p,contourPoints(contour)) { continue }
+		if strings.EqualFold(contour.Type,"I") { onOuter=true }
+		if strings.EqualFold(contour.Type,"H") { onHole=true }
+	}
+	return onOuter && onHole
 }
