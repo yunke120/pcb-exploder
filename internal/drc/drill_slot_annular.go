@@ -50,6 +50,7 @@ func drillSlotAnnularRingFindings(design *odb.OdbDesign,rules Rules) []Finding {
 						findings=append(findings,Finding{ID:fmt.Sprintf("DRILL-SLOT-ANNULAR-SYMBOL-%s-%d-%s-%d",drill.Name,fi,layer.Name,fiPad),Severity:"warning",Rule:"PCB-ANNULAR-RING-SLOT-COVERAGE",Layer:layer.Name,Message:"同网络铜焊盘符号缺失，无法计算槽孔孔环"})
 						continue
 					}
+					if !slotPadBoundsOverlap(slot,pad,layer.Symbols) { continue }
 					ring,valid:=minimumSlotAnnularRingWidth(slot,pad,layer.Symbols)
 					if !valid {
 						findings=append(findings,Finding{ID:fmt.Sprintf("DRILL-SLOT-ANNULAR-GEOMETRY-%s-%d-%s-%d",drill.Name,fi,layer.Name,fiPad),Severity:"warning",Rule:"PCB-ANNULAR-RING-SLOT-COVERAGE",Layer:layer.Name,Message:"同网络铜焊盘轮廓无法生成，槽孔孔环未覆盖"})
@@ -93,4 +94,23 @@ func minimumSlotAnnularRingWidth(slot primitive,pad odb.OdbFeature,symbols map[i
 	}
 	if math.IsInf(best,1) || math.IsNaN(best) { return 0,false }
 	return math.Max(0,best-slot.r),true
+}
+
+func slotPadBoundsOverlap(slot primitive,pad odb.OdbFeature,symbols map[int]odb.OdbSymbol) bool {
+	if pad.X==nil || pad.Y==nil { return false }
+	sym,ok:=symbols[pad.Symbol]; if !ok { return false }
+	contours:=odb.PadCopperContours(pad,sym)
+	path:=primitivePath(slot)
+	if len(contours)==0 || len(path)==0 { return false }
+	padMinX,padMinY,padMaxX,padMaxY:=math.Inf(1),math.Inf(1),math.Inf(-1),math.Inf(-1)
+	for _,ring:=range contours { for _,p:=range ring {
+		padMinX=math.Min(padMinX,p[0]); padMaxX=math.Max(padMaxX,p[0])
+		padMinY=math.Min(padMinY,p[1]); padMaxY=math.Max(padMaxY,p[1])
+	} }
+	slotMinX,slotMinY,slotMaxX,slotMaxY:=math.Inf(1),math.Inf(1),math.Inf(-1),math.Inf(-1)
+	for _,p:=range path {
+		slotMinX=math.Min(slotMinX,p[0]-slot.r); slotMaxX=math.Max(slotMaxX,p[0]+slot.r)
+		slotMinY=math.Min(slotMinY,p[1]-slot.r); slotMaxY=math.Max(slotMaxY,p[1]+slot.r)
+	}
+	return slotMaxX>=padMinX && padMaxX>=slotMinX && slotMaxY>=padMinY && padMaxY>=slotMinY
 }
