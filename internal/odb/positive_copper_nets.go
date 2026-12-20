@@ -2,6 +2,7 @@ package odb
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -11,6 +12,25 @@ import (
 // AssignPositiveCopperNets transfers source feature net ownership to the
 // boolean-reconstructed copper components. Only positive source features are
 // considered; negative features are clearances and never own a net.
+// geomHasPositiveArea rejects boundary-only intersections. A point/edge touch
+// between two independently reconstructed regions is not sufficient evidence
+// to transfer a feature's net ownership to the other copper component.
+func geomHasPositiveArea(geom polygol.Geom) bool {
+	for _, polygon := range geom {
+		if len(polygon) == 0 || len(polygon[0]) < 4 {
+			continue
+		}
+		area := math.Abs(signedRingArea(polygon[0]))
+		for _, hole := range polygon[1:] {
+			area -= math.Abs(signedRingArea(hole))
+		}
+		if area > 1e-12 {
+			return true
+		}
+	}
+	return false
+}
+
 func AssignPositiveCopperNets(layer *OdbLayer) []string {
 	if layer==nil || isNegativeLayer(*layer) { return nil }
 	for i:=range layer.CopperComponents {
@@ -48,7 +68,7 @@ func AssignPositiveCopperNets(layer *OdbLayer) []string {
 			if geomErr!=nil { warnings=append(warnings,fmt.Sprintf("positive layer %s copper component %d has invalid contours: %v",layer.Name,component.Index,geomErr)); continue }
 			intersection,intersectionErr:=polygol.Intersection(shape,componentGeom)
 			if intersectionErr!=nil { warnings=append(warnings,fmt.Sprintf("positive layer %s feature %d/component %d intersection failed: %v",layer.Name,fi,component.Index,intersectionErr)); continue }
-			if len(intersection)==0 { continue }
+			if !geomHasPositiveArea(intersection) { continue }
 			for name:=range featureNets[fi] {
 				found:=false
 				for _,existing:=range component.NetNames { if existing==name { found=true; break } }
