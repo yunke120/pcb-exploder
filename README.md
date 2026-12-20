@@ -256,7 +256,7 @@ IPC-2221 载流线宽规则支持网络类别内的 `layerCopperThicknessUm` 覆
 ### ODB++ 热焊盘符号识别（几何覆盖仍在开发）
 - 解析器识别 ODB++ 标准 round/square/rectangular/oval thermal 符号的已支持命名形式，保留外形尺寸、内径（适用时）、旋转角、辐条数量、gap 参数及部分 air-gap/line-width 参数。
 - round thermal 的 `thr`（圆头辐条间隙）和 `ths`（方头辐条间隙）已按外径、内径、角度、辐条数量和 gap 参数离散重建为独立环形扇区；可参与 P/N 布尔合成和一般铜间距几何计算。圆弧弦高误差目标为 0.005 mm，圆头使用圆端线段缓冲近似。
-- square/rectangular/oval 等其他热焊盘变体仍会生成明确 warning 并从几何判定中排除，不再被静默降级成圆形焊盘。
+- square `s_ths`、square-open `s_tho`、square-round `sr_ths` 已按外/内轮廓与径向 gap 切割重建为独立铜扇区；圆角方形、矩形和椭圆热焊盘仍会生成明确 warning 并从几何判定中排除，不再被静默降级成圆形焊盘。
 - 当前尚未独立判定最小辐条宽度、辐条连通完整性或制造能力，也未验证所有 CAD 导出器对 thermal symbol 的极性使用方式；相关报告不能据此声称这些项目合格。
 
 
