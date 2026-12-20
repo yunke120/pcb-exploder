@@ -57,6 +57,11 @@ type NetClassRule struct {
 	MinSolderMaskExpansionMM float64 `json:"minSolderMaskExpansionMm,omitempty"`
 	CurrentSizingModel string `json:"currentSizingModel,omitempty"`
 	LayerCopperThicknessUM map[string]float64 `json:"layerCopperThicknessUm,omitempty"`
+	// ViaCurrentCapacityA is a company-qualified continuous current capacity per plated through via.
+	// It is intentionally not inferred from drill diameter or an unvalidated generic formula.
+	ViaCurrentCapacityA float64 `json:"viaCurrentCapacityA,omitempty"`
+	// Optional 0..1 derating factor; zero means 1.0 (no additional derating).
+	ViaCurrentDeratingFactor float64 `json:"viaCurrentDeratingFactor,omitempty"`
 }
 
 func DefaultRules() Rules {
@@ -111,6 +116,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		return report
 	}
 	report.Findings = append(report.Findings, backdrillFindings(design)...)
+	report.Findings = append(report.Findings, viaCurrentFindings(design, rules)...)
 	if design.EDADataError != "" {
 		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-PARSE",Severity:"warning",Rule:"ODB-EDA-DATA-PARSE",Message:"EDA connectivity data could not be parsed: "+design.EDADataError})
 	}
