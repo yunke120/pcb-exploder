@@ -79,7 +79,7 @@ func TestBuildViaConnectivityIncludesEDAFeatureHoleNetNames(t *testing.T) {
 	layers:=[]OdbLayer{
 		{Name:"top",Type:"SIGNAL",Nets:&topNets,Features:[]OdbFeature{{Kind:"pad",Polarity:"P",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
 		{Name:"bottom",Type:"SIGNAL",Nets:&bottomNets,Features:[]OdbFeature{{Kind:"pad",Polarity:"P",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
-		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{SourceIndex:0,Kind:"pad",DrillType:"plated",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{SourceIndex:0,Kind:"pad",DrillType:" PTH ",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
 	}
 	eda:=&EDAData{Nets:[]EDANet{{Index:0,Name:"GND",Subnets:[]EDASubnet{{Features:[]EDAFeatureRef{{Type:"H",LayerName:"drill",FeatureIndex:0}}}}}}}
 	links,shorts:=buildViaConnectivity(layers,[]MatrixLayer{{Row:1,Name:"top"},{Row:2,Name:"bottom"}},eda)
