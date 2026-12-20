@@ -124,6 +124,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	}
 	report.Findings = append(report.Findings, backdrillFindings(design)...)
 	report.Findings = append(report.Findings, viaCurrentFindings(design, rules)...)
+	report.Findings = append(report.Findings, currentSizingConfigFindings(design, rules)...)
 	if design.EDADataError != "" {
 		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-PARSE",Severity:"warning",Rule:"ODB-EDA-DATA-PARSE",Message:"EDA connectivity data could not be parsed: "+design.EDADataError})
 	}
