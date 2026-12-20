@@ -310,9 +310,10 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 			}
 			seenNames := make(map[string]bool)
 			names := make([]string, 0)
+			holeNetNames:=make([]string,0)
 			if edaData!=nil && hole.SourceIndex>=0 {
 				for _,assignment:=range holeAssignments[hole.SourceIndex] {
-					if assignment.NetName!="" && !seenNames[assignment.NetName] { seenNames[assignment.NetName]=true; names=append(names,assignment.NetName) }
+					if assignment.NetName!="" && !seenNames[assignment.NetName] { seenNames[assignment.NetName]=true; names=append(names,assignment.NetName); holeNetNames=append(holeNetNames,assignment.NetName) }
 				}
 			}
 			for _, pad := range pads {
@@ -320,7 +321,7 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 				if len(candidates) == 0 && pad.NetName != "" { candidates = []string{pad.NetName} }
 				for _, name := range candidates { if name != "" && !seenNames[name] { seenNames[name] = true; names = append(names, name) } }
 			}
-			if len(seenLayers)>=2 { links=append(links,ViaConnection{DrillLayer:drill.Name,DrillType:typ,X:*hole.X,Y:*hole.Y,StartLayer:start,EndLayer:end,Pads:pads}) }
+			if len(seenLayers)>=2 { links=append(links,ViaConnection{DrillLayer:drill.Name,DrillType:typ,X:*hole.X,Y:*hole.Y,StartLayer:start,EndLayer:end,Pads:pads,HoleNetNames:holeNetNames}) }
 			if len(names) > 1 { shorts = append(shorts, ShortCircuit{DrillLayer: drill.Name, X: *hole.X, Y: *hole.Y, NetNames: names, Pads: pads}) }
 		}
 	}
