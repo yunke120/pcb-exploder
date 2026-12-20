@@ -75,6 +75,9 @@ export interface OdbLayer {
 export interface OdbDesign {
   layers: OdbLayer[]
   profile?: ViewBox
+  /** 完整 step profile 轮廓，供服务端 DRC 爬电路径/板边分析使用 */
+  profileContours?: OdbContour[]
+  profileGeometryIncomplete?: boolean
   netNames: string[]
   viaLinks?: ViaConnection[]
   shortCircuits?: ShortCircuit[]
