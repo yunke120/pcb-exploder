@@ -70,6 +70,7 @@ type Finding struct {
 	Y           float64 `json:"y,omitempty"`
 	ActualMM    float64 `json:"actualMm,omitempty"`
 	RequiredMM  float64 `json:"requiredMm,omitempty"`
+	PathLengthMM float64 `json:"pathLengthMm,omitempty"`
 	Path        [][2]float64 `json:"path,omitempty"`
 }
 
@@ -285,36 +286,39 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 							X: x, Y: y, ActualMM: d, RequiredMM: required,
 						})
 					}
-					if creepageRequired>0 {
-						// Creepage is a surface phenomenon: only outer copper layers
-							// participate. The board-profile path is a conservative lower
-						// bound because other copper/coverlay/material conditions are not
-						// yet modelled as obstacles or qualified insulation surfaces.
+					if creepageRequired>0 && d+1e-9<creepageRequired {
+						finding:=Finding{
+							ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),
+							Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",
+							Layer:layer.Name,NetA:a.net,NetB:b.net,
+							NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),
+							Message:fmt.Sprintf("异网铜间欧氏直线距离下界 %.4f mm 低于配置爬电距离 %.4f mm；该项不能判定绝缘合格",d,creepageRequired),
+							X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired,
+						}
 						isOuterCopper:=layer.Meta.Kind=="topCopper" || layer.Meta.Kind=="bottomCopper"
-						if isOuterCopper && boardProfileReady {
-							if d<=1e-9 {
-								report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:"异网铜几何距离为零或发生重叠，爬电距离下界为 0 mm；需检查网络冲突/短路及绝缘设计",X:x,Y:y,ActualMM:0,RequiredMM:creepageRequired})
-							} else {
+						if d<=1e-9 {
+							finding.Message+="；铜几何距离为零或发生重叠，需检查网络冲突/短路"
+						} else if isOuterCopper && boardProfileReady {
 							start,end,ok:=primitiveSurfaceEndpoints(a,b)
 							if ok {
 								surfaceDistance,surfacePath,pathOK:=shortestBoardSurfacePath(start,end,design.ProfileContours)
-								if pathOK && surfaceDistance+1e-9<creepageRequired {
-									report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:fmt.Sprintf("板框/槽孔约束下的表面路径下界 %.4f mm 低于配置爬电距离 %.4f mm；尚未计入其他铜障碍、阻焊/涂覆及材料条件，不能据此判定绝缘合格",surfaceDistance,creepageRequired),X:x,Y:y,ActualMM:surfaceDistance,RequiredMM:creepageRequired,Path:surfacePath})
-								} else if !pathOK && d+1e-9<creepageRequired {
-									report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-UNAVAILABLE",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:"异网铜直线距离已低于配置爬电要求，但无法建立板面路径；该项未判定通过",X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
+								if pathOK {
+									finding.PathLengthMM=surfaceDistance
+									finding.Path=surfacePath
+									finding.Message+=fmt.Sprintf("；板框/槽孔约束下二维绕行路径估算 %.4f mm，仅作路径参考，不作为通过依据",surfaceDistance)
+								} else {
+									finding.Message+="；无法建立板框/槽孔约束下的二维路径，需人工复核"
 								}
-							} else if d+1e-9<creepageRequired {
-								report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-UNAVAILABLE",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:"异网铜直线距离已低于配置爬电要求，但无法提取可靠的铜边界路径端点；该项未判定通过",X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
+							} else {
+								finding.Message+="；无法提取可靠铜边界端点，需人工复核"
 							}
-							}
-						} else if d+1e-9<creepageRequired {
-							// Preserve the universal straight-line lower-bound warning
-							// when no qualified outer-surface geometry is available.
-							reason:="未识别为外层铜，未执行板面爬电路径判定"
-							if !boardProfileReady { reason="缺少完整板框，未执行板面爬电路径判定" }
-							report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:fmt.Sprintf("异网铜间二维直线距离下界 %.4f mm 低于配置爬电距离 %.4f mm；%s，不能判定绝缘合格",d,creepageRequired,reason),X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
+						} else if !boardProfileReady {
+							finding.Message+="；缺少完整板框，未执行板面路径估算"
+						} else {
+							finding.Message+="；未识别为外层铜，未执行板面爬电路径估算"
 						}
-					}
+						report.Findings=append(report.Findings,finding)
+					}}
 				}
 			}
 		}
