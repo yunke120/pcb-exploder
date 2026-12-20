@@ -818,7 +818,7 @@ func TestRunWarnsWhenViaCrossesNegativePlaneNotIncludedInViaGraph(t *testing.T) 
 	row1,row2,row3:=1,2,3
 	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
 		{Name:"top",Type:"SIGNAL",Row:&row1,Polarity:"POSITIVE"},
-		{Name:"plane",Type:"POWER_GROUND",Row:&row2,Polarity:"NEGATIVE",CopperGeometryReconstructed:true},
+		{Name:"plane",Type:"POWER_GROUND",Row:&row2,Polarity:"NEGATIVE",CopperGeometryReconstructed:false},
 		{Name:"bottom",Type:"SIGNAL",Row:&row3,Polarity:"POSITIVE"},
 		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]odb.OdbFeature{{Kind:"pad",DrillType:"plated",X:ptr(5),Y:ptr(5)}}},
 	}}
@@ -1019,4 +1019,18 @@ func TestSlotAnnularPadMatcherRejectsBoundingBoxOnlyOverlap(t *testing.T) {
 	pad:=odb.OdbFeature{Kind:"pad",Symbol:1,X:ptr(0.15),Y:ptr(0.15)}
 	symbols:=map[int]odb.OdbSymbol{1:{Kind:"round",W:0.2,H:0.2}}
 	if slotPadBoundsOverlap(slot,pad,symbols) { t.Fatal("bounding-box overlap without physical slot/pad intersection must not match an annular pad") }
+}
+
+func TestNegativePlaneViaCoverageDoesNotWarnWhenAllCopperRegionsAreMapped(t *testing.T) {
+	row1,row2,row3:=1,2,3
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&row1,Polarity:"POSITIVE"},
+		{Name:"plane",Type:"POWER_GROUND",Row:&row2,Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]odb.OdbCopperComponent{
+			{Index:0,NetName:"GND",NetNames:[]string{"GND"}},
+		}},
+		{Name:"bottom",Type:"SIGNAL",Row:&row3,Polarity:"POSITIVE"},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]odb.OdbFeature{{Kind:"pad",DrillType:"plated",X:ptr(5),Y:ptr(5)}}},
+	}}
+	findings:=negativePlaneViaCoverageFindings(design)
+	if len(findings)!=0 { t.Fatalf("fully reconstructed and assigned negative plane should not emit partial Via coverage warning: %+v",findings) }
 }
