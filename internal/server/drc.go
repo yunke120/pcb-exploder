@@ -61,7 +61,7 @@ const drcHTML = `<!doctype html>
 <div class="top"><div><h1>PCB DRC 审查</h1><div class="muted">ODB++ · 企业规则集 · 第一阶段</div></div><a href="/">返回 PCB 查看器</a></div>
 <div class="panel"><h3>1. 导入 Altium Designer 导出的 ODB++</h3><input id="file" type="file" accept=".zip,application/zip"><br><button class="btn" id="run">解析并执行 DRC</button><p id="status" class="muted">请选择 ODB++ ZIP 文件。当前仅支持 ZIP 上传。</p></div>
 <div id="report" hidden><div class="panel"><h3>2. 审查摘要</h3><div class="stats"><div class="stat"><b id="errors">0</b>错误</div><div class="stat"><b id="warnings">0</b>警告</div><div class="stat"><b id="info">0</b>提示</div></div><p id="notes" class="muted"></p></div>
-<div class="panel"><h3>3. 违规明细</h3><p class="muted">直线下界用于保守风险筛查；二维绕行路径仅为板框/槽孔约束下的候选路径估算，可能未覆盖槽壁/其他铜障碍、阻焊/涂覆及材料条件，不得据此判定安规合格。</p><div class="scroll"><table><thead><tr><th>级别</th><th>规则</th><th>图层</th><th>网络 / 类别</th><th>直线下界 / 要求</th><th>二维绕行估算</th><th>位置 (mm)</th><th>表面路径</th><th>说明</th></tr></thead><tbody id="rows"></tbody></table></div></div></div>
+<div class="panel"><h3>3. 违规明细</h3><p class="muted">直线下界用于保守风险筛查；二维绕行路径仅为板框/槽孔约束下的候选路径估算，可能未覆盖槽壁/其他铜障碍、阻焊/涂覆及材料条件，不得据此判定安规合格。</p><div class="scroll"><table><thead><tr><th>级别</th><th>规则</th><th>图层</th><th>网络 / 类别</th><th>实际值 / 规则要求</th><th>二维绕行估算</th><th>位置 (mm)</th><th>表面路径</th><th>说明</th></tr></thead><tbody id="rows"></tbody></table></div></div></div>
 <script>
 const $=id=>document.getElementById(id);
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
