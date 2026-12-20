@@ -33,7 +33,9 @@
       "viaCurrentDeratingFactor": 0,
       "viaCurrentQualification": "",
       "viaCurrentMinDrillDiameterMm": 0,
-      "viaCurrentMaxDrillDiameterMm": 0
+      "viaCurrentMaxDrillDiameterMm": 0,
+      "viaCurrentStartLayer": "",
+      "viaCurrentEndLayer": ""
     },
     "SWITCH_NODE": {
       "minTrackWidthMm": 0,
@@ -44,7 +46,9 @@
       "viaCurrentDeratingFactor": 0,
       "viaCurrentQualification": "",
       "viaCurrentMinDrillDiameterMm": 0,
-      "viaCurrentMaxDrillDiameterMm": 0
+      "viaCurrentMaxDrillDiameterMm": 0,
+      "viaCurrentStartLayer": "",
+      "viaCurrentEndLayer": ""
     },
     "POWER_RETURN": {
       "minTrackWidthMm": 0,
@@ -55,7 +59,9 @@
       "viaCurrentDeratingFactor": 0,
       "viaCurrentQualification": "",
       "viaCurrentMinDrillDiameterMm": 0,
-      "viaCurrentMaxDrillDiameterMm": 0
+      "viaCurrentMaxDrillDiameterMm": 0,
+      "viaCurrentStartLayer": "",
+      "viaCurrentEndLayer": ""
     }
   },
   "clearanceMatrix": {
