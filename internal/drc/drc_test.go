@@ -1105,3 +1105,11 @@ func TestIPC2221SizingUsesPerLayerCopperThicknessOverride(t *testing.T) {
 	if topModel!="IPC-2221" || bottomModel!="IPC-2221" { t.Fatalf("expected IPC-2221 sizing for both layers: %q %q",topModel,bottomModel) }
 	if math.Abs(topWidth*2-bottomWidth)>0.02 { t.Fatalf("70 um layer should require about half the width of 35 um layer: top %.4f bottom %.4f",topWidth,bottomWidth) }
 }
+
+func TestRunDoesNotWarnForFullyMappedNegativeCopperComponents(t *testing.T) {
+	layer:=odb.OdbLayer{Name:"plane",Type:"POWER_GROUND",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]odb.OdbCopperComponent{
+		{Index:0,NetName:"GND",NetNames:[]string{"GND"},Contours:[]odb.OdbContour{{Type:"I",Points:[][]float64{{0,0},{10,0},{10,10},{0,10},{0,0}}}}},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},Rules{Name:"test",CheckNetConflicts:true})
+	for _,f:=range report.Findings { if f.Rule=="DRC-GEOMETRY-PARTIAL-NET-ATTRIBUTION" { t.Fatalf("fully mapped negative copper should not be reported as partial: %+v",f) } }
+}
