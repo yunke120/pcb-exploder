@@ -138,7 +138,7 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			}
 		}
 		if unsupportedSlotCount>0 {
-			findings=append(findings,Finding{ID:"DRC-DRILL-SLOTS-"+drill.Name,Severity:"warning",Rule:"PCB-DRILL-SLOT-UNSUPPORTED",Layer:drill.Name,Message:fmt.Sprintf("%d 条线槽/弧槽钻孔未参与孔环和孔到铜间距检查",unsupportedSlotCount)})
+			findings=append(findings,Finding{ID:"DRC-DRILL-SLOTS-"+drill.Name,Severity:"warning",Rule:"PCB-DRILL-SLOT-UNSUPPORTED",Layer:drill.Name,Message:fmt.Sprintf("%d 条线槽/弧槽未参与孔环宽度检查；若启用钻孔到铜间距规则，将由独立槽孔几何检查",unsupportedSlotCount)})
 		}
 	}
 	return findings
