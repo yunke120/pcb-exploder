@@ -875,3 +875,30 @@ func TestRunDetectsTrackCopperExtendingBeyondBoardWithoutClearanceRule(t *testin
 	for _,f:=range report.Findings { if f.Rule=="PCB-COPPER-OUTSIDE-BOARD" && f.Layer=="top" { return } }
 	t.Fatalf("expected trace copper width crossing the board boundary to be detected: %+v",report.Findings)
 }
+
+func TestMinimumPadMaskExpansionUsesActualRectangularContours(t *testing.T) {
+	copper:=odb.OdbFeature{Kind:"pad",Symbol:1,X:ptr(0),Y:ptr(0)}
+	mask:=odb.OdbFeature{Kind:"pad",Symbol:2,X:ptr(0),Y:ptr(0)}
+	copperSymbols:=map[int]odb.OdbSymbol{1:{Kind:"rect",W:1,H:0.5}}
+	maskSymbols:=map[int]odb.OdbSymbol{2:{Kind:"rect",W:1.4,H:0.9}}
+	expansion,ok:=minimumPadMaskExpansion(copper,mask,copperSymbols,maskSymbols)
+	if !ok || math.Abs(expansion-0.2)>0.015 { t.Fatalf("expected 0.2 mm actual contour expansion, got %.4f (ok=%v)",expansion,ok) }
+}
+
+func TestMinimumPadMaskExpansionRejectsOpeningSmallerThanCopper(t *testing.T) {
+	copper:=odb.OdbFeature{Kind:"pad",Symbol:1,X:ptr(0),Y:ptr(0)}
+	mask:=odb.OdbFeature{Kind:"pad",Symbol:2,X:ptr(0),Y:ptr(0)}
+	copperSymbols:=map[int]odb.OdbSymbol{1:{Kind:"rect",W:1,H:0.5}}
+	maskSymbols:=map[int]odb.OdbSymbol{2:{Kind:"rect",W:0.8,H:0.4}}
+	expansion,ok:=minimumPadMaskExpansion(copper,mask,copperSymbols,maskSymbols)
+	if !ok || expansion!=0 { t.Fatalf("smaller mask opening must report zero expansion, got %.4f (ok=%v)",expansion,ok) }
+}
+
+func TestMinimumPadMaskExpansionAccountsForOpeningOffset(t *testing.T) {
+	copper:=odb.OdbFeature{Kind:"pad",Symbol:1,X:ptr(0),Y:ptr(0)}
+	mask:=odb.OdbFeature{Kind:"pad",Symbol:2,X:ptr(0.01),Y:ptr(0)}
+	copperSymbols:=map[int]odb.OdbSymbol{1:{Kind:"round",W:1,H:1}}
+	maskSymbols:=map[int]odb.OdbSymbol{2:{Kind:"round",W:1.4,H:1.4}}
+	expansion,ok:=minimumPadMaskExpansion(copper,mask,copperSymbols,maskSymbols)
+	if !ok || expansion<=0.18 || expansion>=0.21 { t.Fatalf("expected offset-aware expansion near 0.19 mm, got %.4f (ok=%v)",expansion,ok) }
+}
