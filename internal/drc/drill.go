@@ -264,7 +264,7 @@ func sortedKeys(values map[string]bool) []string {
 func minimumAnnularRingWidth(pad,hole odb.OdbFeature,symbols map[int]odb.OdbSymbol,drillDiameter float64)(float64,bool) {
 	if hole.X==nil || hole.Y==nil || drillDiameter<=0 { return 0,false }
 	sym,ok:=symbols[pad.Symbol]
-	if !ok { return 0,false }
+	if !ok || sym.Kind=="unknown" { return 0,false }
 	contours:=odb.PadCopperContours(pad,sym)
 	if len(contours)==0 { return 0,false }
 	inside:=false
