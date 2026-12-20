@@ -219,6 +219,13 @@ W = A / tCu
 其中 A/W/tCu 使用 mil²/mil，外层 k=0.048、内层 k=0.024。系统将估算线宽与手工 `minTrackWidthMm` 取较大值。该经验公式的系数可参考 [TI TIDUCS7](https://www.ti.com/lit/ug/tiducs7/tiducs7.pdf) 和 [Renesas 电流测量设计指南](https://www.renesas.com/en/document/whp/sensing-elements-current-measurements)。该模型不考虑邻近平面、板厚、实际热边界和电流分流；高电流设计仍需按实际叠层和热条件复核。
 
  
+### 镀铜槽孔跨层 Via 连通
+
+- 镀铜直线槽/弧槽已进入 board-level Via 连接图；使用槽孔中心线与刀具半径形成的扫掠轮廓，检查其与各跨层铜图元/已重建铜连通分量的实际接触。
+- 支持与焊盘、直线/圆弧走线、正极性铺铜面及已重建正/负极性铜连通分量建立层连接引用；网络归属来自各铜层的 EDA/net 数据，不以钻孔层 FID H 标签替代铜层网络。
+- 多个铜层连接引用汇总后参与跨层网名冲突检查。未形成至少两个铜层引用，或铜层缺少唯一网名时，DRC 输出覆盖 warning。
+- 几何仍基于离散圆弧/多边形近似；槽孔端部采用刀具半径扫掠，不代表制造商钻铣补偿、镀铜厚度或电镀可靠性分析。需要真实 Altium ODB++ 样本验证不同导出器的槽孔 FID H 及工具类型语义。
+
 ### 负片层跨层 Via 连通覆盖边界
  
 负极性层的 PLN 网络归属已用于同层异网间距、冲突检查和板级 Via 桶壁接触匹配。只有钻孔中心位于铜区内，或铜区边界距离不大于钻孔半径加 0.01 mm 离散容差时，负片铜连通区域才会加入 Via 图；更大的 antipad 不会被误判为连接。负片几何未重建或仍有未唯一归属的铜区时，DRC 输出 `PCB-NEGATIVE-PLANE-VIA-CONNECTIVITY-PARTIAL` 覆盖 warning。
