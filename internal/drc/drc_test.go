@@ -1181,3 +1181,28 @@ func TestBackdrillFindingsWarnsWhenStopLayerIsOutsideSpan(t *testing.T) {
 	}
 	t.Fatalf("expected stop-layer-outside-span warning")
 }
+
+func TestRunReportsIncompleteHighVoltageInsulationContext(t *testing.T) {
+	report:=Run(&odb.OdbDesign{},Rules{
+		Name:"test",
+		NetClasses:map[string]NetClassRule{"HV":{WorkingVoltageV:400}},
+	})
+	for _,f:=range report.Findings {
+		if f.Rule=="PCB-HV-INSULATION-CONTEXT-INCOMPLETE" { return }
+	}
+	t.Fatalf("expected missing IEC insulation context warning, got %+v",report.Findings)
+}
+
+func TestRunAcceptsExplicitHighVoltageInsulationContext(t *testing.T) {
+	report:=Run(&odb.OdbDesign{},Rules{
+		Name:"test",
+		NetClasses:map[string]NetClassRule{"HV":{
+			WorkingVoltageV:400,OvervoltageCategory:"II",PollutionDegree:2,
+			MaterialGroup:"IIIa",AltitudeM:ptr(0),InsulationType:"reinforced",
+			CoatingCondition:"uncoated",MinElectricalClearanceMM:1.0,MinCreepageMM:2.0,
+		}},
+	})
+	for _,f:=range report.Findings {
+		if f.Rule=="PCB-HV-INSULATION-CONTEXT-INCOMPLETE" { t.Fatalf("complete insulation context was rejected: %+v",f) }
+	}
+}
