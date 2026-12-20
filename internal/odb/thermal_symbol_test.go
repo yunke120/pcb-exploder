@@ -28,8 +28,12 @@ func TestParseStandardThermalSymbols(t *testing.T) {
 	}
 }
 
-func TestThermalPadGeometryFailsClosedUntilReliefOutlineIsSupported(t *testing.T) {
+func TestRoundThermalPadReconstructsSpokeGapSectors(t *testing.T) {
 	sym,ok:=parseThermalSymbol("thr60x40x45x4x10")
 	if !ok { t.Fatal("thermal symbol should be recognized") }
-	if contours:=padContours(sym); len(contours)!=0 { t.Fatalf("thermal relief must not be approximated as a solid pad: %+v",contours) }
+	contours:=padContours(sym)
+	if len(contours)!=4 { t.Fatalf("expected four relief sectors, got %d",len(contours)) }
+	if !pointInPoly(contours[0],0.45,0.45) { t.Fatal("expected a relief sector near the configured 45-degree spoke angle") }
+	if pointInPoly(contours[0],0.6,0) { t.Fatal("relief sector should not occupy the 0-degree gap") }
+	if len(padContours(OdbSymbol{Kind:"thermal",ThermalStyle:"s_ths",W:1,H:1}))!=0 { t.Fatal("unsupported square thermal must fail closed") }
 }
