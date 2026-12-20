@@ -144,9 +144,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		report.Findings = append(report.Findings, negativePlaneViaCoverageFindings(design)...)
 	}
 	for _, layer := range design.Layers {
-		// Negative-layer copper geometry and unique PLN net assignments are used
-		// for same-layer clearance checks; cross-layer via connectivity remains
-		// conservative because negative-plane components are not yet in viaLinks.
+		// Reconstructed negative-layer copper and unique PLN net assignments feed
+		// same-layer checks and via-barrel contact matching; unassigned regions remain
+		// excluded from cross-layer net conclusions and are reported as coverage gaps.
 		if strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") {
 			if layer.CopperGeometryReconstructed {
 				if boardProfileReady { report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer, design.ProfileContours, rules)...) }
