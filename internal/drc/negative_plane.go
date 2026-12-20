@@ -20,7 +20,7 @@ func negativeLayerNetFindings(layer *odb.OdbLayer,rules Rules) []Finding {
 	if rules.CheckNetConflicts {
 		for _,component:=range layer.CopperComponents {
 			if component.NetConflict {
-				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-NET-CONFLICT-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"ODB-COPPER-NET-CONFLICT",Layer:layer.Name,Message:"同一负极性铜连通区域被多个 PLN 子网归属："+join(component.NetNames)})
+				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-NET-CONFLICT-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"ODB-COPPER-NET-CONFLICT",Layer:layer.Name,Message:"同一重建铜连通区域被多个源网络归属："+join(component.NetNames)})
 			}
 		}
 	}
@@ -39,7 +39,7 @@ func negativeLayerNetFindings(layer *odb.OdbLayer,rules Rules) []Finding {
 				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-CLEARANCE-%s-C%d-C%d",layer.Name,a.Index,b.Index),Severity:"error",Rule:clearanceRuleName(a.NetName,b.NetName,rules),Layer:layer.Name,NetA:a.NetName,NetB:b.NetName,NetClassA:netClassName(a.NetName,rules),NetClassB:netClassName(b.NetName,rules),Message:clearanceFindingMessage(a.NetName,b.NetName,d,required,rules),X:x,Y:y,ActualMM:d,RequiredMM:required})
 			}
 			if creepage>0 && d+1e-9<creepage {
-				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-C%d-C%d",layer.Name,a.Index,b.Index),Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",Layer:layer.Name,NetA:a.NetName,NetB:b.NetName,NetClassA:netClassName(a.NetName,rules),NetClassB:netClassName(b.NetName,rules),Message:fmt.Sprintf("负极性铜区二维直线距离 %.4f mm 低于配置爬电距离 %.4f mm；尚未沿板面槽孔路径计算",d,creepage),X:x,Y:y,ActualMM:d,RequiredMM:creepage})
+				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-C%d-C%d",layer.Name,a.Index,b.Index),Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",Layer:layer.Name,NetA:a.NetName,NetB:b.NetName,NetClassA:netClassName(a.NetName,rules),NetClassB:netClassName(b.NetName,rules),Message:fmt.Sprintf("重建铜区二维直线距离 %.4f mm 低于配置爬电距离 %.4f mm；尚未沿板面槽孔路径计算",d,creepage),X:x,Y:y,ActualMM:d,RequiredMM:creepage})
 			}
 		}
 	}
