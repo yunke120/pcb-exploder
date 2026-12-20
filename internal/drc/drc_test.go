@@ -1047,7 +1047,7 @@ func TestRunWarnsWhenPlatedSlotIsNotInViaConnectivityGraph(t *testing.T) {
 		}},
 	}}
 	findings:=platedSlotViaCoverageFindings(design)
-	for _,f:=range findings { if f.Rule=="PCB-PLATED-SLOT-VIA-CONNECTIVITY-UNSUPPORTED" { return } }
+	for _,f:=range findings { if f.Rule=="PCB-PLATED-SLOT-VIA-CONNECTIVITY-INCOMPLETE" { return } }
 	t.Fatalf("expected plated slot cross-layer connectivity warning: %+v",findings)
 }
 
