@@ -304,7 +304,10 @@ func ComputeOdbNets(layer *OdbLayer, nl *Netlist) []Net {
 		}
 	}
 
-	const endTol = 0.1 // mm，端点重合容差
+	// Endpoint snapping is only a floating-point guard. Copper width is handled
+	// by the geometric line/arc contact tests below; a 0.1 mm endpoint snap can
+	// bridge a real clearance gap and falsely merge unrelated nets.
+	const endTol = 1e-6 // mm，数值误差容差，不作为几何吸附距离
 	// 2a) 走线端点 ↔ 焊盘/走线（精确重合）
 	for i := range feats {
 		f := &feats[i]
