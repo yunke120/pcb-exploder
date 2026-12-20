@@ -1230,6 +1230,95 @@ func TestRunWarnsForMissingCreepageMatrixPairs(t *testing.T) {
 
 
 
+
+func TestCurrentSizingConfigWarnsWhenIPC2221InputsAreIncomplete(t *testing.T) {
+	report := Run(&odb.OdbDesign{}, Rules{
+		Name: "test",
+		NetClasses: map[string]NetClassRule{
+			"POWER": {CurrentSizingModel: "IPC-2221", DesignCurrentA: 0, CopperThicknessUM: 0, MaxTempRiseC: 0},
+		},
+	})
+	for _, finding := range report.Findings {
+		if finding.Rule == "PCB-CURRENT-SIZING-CONFIG-INCOMPLETE" {
+			if !strings.Contains(finding.Message, "designCurrentA") ||
+				!strings.Contains(finding.Message, "copperThicknessUm") ||
+				!strings.Contains(finding.Message, "maxTempRiseC") {
+				t.Fatalf("missing IPC-2221 inputs were not fully identified: %+v", finding)
+			}
+			return
+		}
+	}
+	t.Fatalf("expected IPC-2221 configuration warning, got %+v", report.Findings)
+}
+
+func TestCurrentSizingConfigWarnsOnUnsupportedModelAndLayerOverrides(t *testing.T) {
+	design := &odb.OdbDesign{Layers: []odb.OdbLayer{{Name: "top"}, {Name: "bottom"}}}
+	report := Run(design, Rules{
+		Name: "test",
+		NetClasses: map[string]NetClassRule{
+			"UNKNOWN": {CurrentSizingModel: "IPC-2152"},
+			"POWER": {
+				CurrentSizingModel: "IPC-2221", DesignCurrentA: 10,
+				CopperThicknessUM: 35, MaxTempRiseC: 10,
+				LayerCopperThicknessUM: map[string]float64{"top": 0, "inner1": 35},
+			},
+		},
+	})
+	got := map[string]bool{}
+	for _, finding := range report.Findings {
+		got[finding.Rule] = true
+	}
+	for _, rule := range []string{
+		"PCB-CURRENT-SIZING-MODEL-UNSUPPORTED",
+		"PCB-CURRENT-SIZING-LAYER-THICKNESS-INVALID",
+		"PCB-CURRENT-SIZING-LAYER-UNKNOWN",
+	} {
+		if !got[rule] {
+			t.Fatalf("expected %s finding, got %+v", rule, report.Findings)
+		}
+	}
+}
+
+func TestCurrentSizingConfigAcceptsCompleteIPC2221Inputs(t *testing.T) {
+	report := Run(&odb.OdbDesign{}, Rules{
+		Name: "test",
+		NetClasses: map[string]NetClassRule{
+			"POWER": {
+				CurrentSizingModel: "IPC-2221", DesignCurrentA: 10,
+				CopperThicknessUM: 35, MaxTempRiseC: 10,
+			},
+		},
+	})
+	for _, finding := range report.Findings {
+		if strings.HasPrefix(finding.Rule, "PCB-CURRENT-SIZING-") {
+			t.Fatalf("complete IPC-2221 configuration should not warn: %+v", finding)
+		}
+	}
+}
+
+func TestCurrentSizingConfigAcceptsCompletePerLayerCopperThicknessOverrides(t *testing.T) {
+	design := &odb.OdbDesign{Layers: []odb.OdbLayer{
+		{Name: "top", Meta: odb.LayerMeta{Kind: "topCopper"}},
+		{Name: "inner1", Meta: odb.LayerMeta{Kind: "innerCopper"}},
+		{Name: "bottom", Meta: odb.LayerMeta{Kind: "bottomCopper"}},
+	}}
+	report := Run(design, Rules{
+		Name: "test",
+		NetClasses: map[string]NetClassRule{
+			"POWER": {
+				CurrentSizingModel: "IPC-2221", DesignCurrentA: 10,
+				MaxTempRiseC: 10,
+				LayerCopperThicknessUM: map[string]float64{"top": 35, "inner1": 35, "bottom": 35},
+			},
+		},
+	})
+	for _, finding := range report.Findings {
+		if finding.Rule == "PCB-CURRENT-SIZING-CONFIG-INCOMPLETE" {
+			t.Fatalf("complete per-layer thickness overrides should satisfy copper thickness input: %+v", finding)
+		}
+	}
+}
+
 func TestViaCurrentFindingsReportsZeroViasWhenNetSpansQualifiedLayers(t *testing.T) {
 	topNets := []odb.Net{{Name: "PWR", Explicit: true}}
 	bottomNets := []odb.Net{{Name: "PWR", Explicit: true}}
