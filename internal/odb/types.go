@@ -152,6 +152,7 @@ type ViaConnection struct {
 	StartLayer string `json:"startLayer"`
 	EndLayer string `json:"endLayer"`
 	Pads []ViaPadRef `json:"pads"`
+	HoleNetNames []string `json:"holeNetNames,omitempty"`
 }
 type ShortCircuit struct {
 	DrillLayer string `json:"drillLayer"`
