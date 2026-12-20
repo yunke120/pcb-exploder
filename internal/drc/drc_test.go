@@ -1131,3 +1131,48 @@ func TestRunChecksClearanceOnReconstructedPositiveCopperComponents(t *testing.T)
 	for _,finding:=range report.Findings { if finding.Rule=="PCB-MIN-COPPER-CLEARANCE" && finding.NetA=="GND" && finding.NetB=="VIN" { found=true } }
 	if !found { t.Fatalf("expected clearance finding between reconstructed positive copper components: %+v",report.Findings) }
 }
+
+
+func TestBackdrillFindingsValidatesStopLayerAndMatchesPrimaryVia(t *testing.T) {
+	rowTop,rowMid,rowBottom:=1,2,3
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop},
+		{Name:"mid",Type:"SIGNAL",Row:&rowMid},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom},
+		{Name:"primary",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.3,H:0.3}},Features:[]odb.OdbFeature{
+			{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(8)},
+		}},
+		{Name:"back",Type:"DRILL",AddType:"BACKDRILL",StartName:"top",EndName:"mid",Attributes:map[string]string{
+			".backdrill_penetrate_stop_layer":"mid",
+			".drill_layer_direction":"bottom2top",
+		},Symbols:map[int]odb.OdbSymbol{2:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{
+			{Kind:"pad",Symbol:2,DrillType:"nonplated",X:ptr(5),Y:ptr(8)},
+		}},
+	}}
+	findings:=backdrillFindings(design)
+	for _,finding:=range findings {
+		if finding.Rule=="PCB-BACKDRILL-RESIDUAL-STUB-UNVERIFIED" { return }
+	}
+	t.Fatalf("expected matched backdrill with unverified residual stub warning, got %+v",findings)
+}
+
+func TestBackdrillFindingsWarnsWhenStopLayerIsOutsideSpan(t *testing.T) {
+	rowTop,rowMid,rowBottom:=1,2,3
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop},
+		{Name:"mid",Type:"SIGNAL",Row:&rowMid},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom},
+		{Name:"primary",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.3,H:0.3}},Features:[]odb.OdbFeature{
+			{Kind:"pad",Symbol:1,DrillType:"plated",X:ptr(5),Y:ptr(8)},
+		}},
+		{Name:"back",Type:"DRILL",AddType:"BACKDRILL",StartName:"top",EndName:"mid",Attributes:map[string]string{
+			".backdrill_penetrate_stop_layer":"bottom",
+		},Symbols:map[int]odb.OdbSymbol{2:{Kind:"round",W:0.6,H:0.6}},Features:[]odb.OdbFeature{
+			{Kind:"pad",Symbol:2,DrillType:"nonplated",X:ptr(5),Y:ptr(8)},
+		}},
+	}}
+	for _,finding:=range backdrillFindings(design) {
+		if finding.Rule=="PCB-BACKDRILL-STOP-LAYER-OUTSIDE-SPAN" { return }
+	}
+	t.Fatalf("expected stop-layer-outside-span warning")
+}
