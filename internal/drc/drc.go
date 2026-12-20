@@ -107,8 +107,10 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 	if design.EDADataError != "" {
 		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-PARSE",Severity:"warning",Rule:"ODB-EDA-DATA-PARSE",Message:"EDA connectivity data could not be parsed: "+design.EDADataError})
 	}
-	if design.EDAData != nil && len(design.EDAData.Warnings) > 0 {
-		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-WARNINGS",Severity:"warning",Rule:"ODB-EDA-DATA-WARNINGS",Message:fmt.Sprintf("EDA data contains %d incomplete or unsupported FID/metadata records; EDA-based net assignments may be incomplete",len(design.EDAData.Warnings))})
+	edaWarnings:=design.EDADataWarnings
+	if len(edaWarnings)==0 && design.EDAData!=nil { edaWarnings=design.EDAData.Warnings }
+	if len(edaWarnings)>0 {
+		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-WARNINGS",Severity:"warning",Rule:"ODB-EDA-DATA-WARNINGS",Message:fmt.Sprintf("EDA data contains %d incomplete or unsupported FID/metadata records; EDA-based net assignments may be incomplete",len(edaWarnings))})
 	}
 	if rules.MinAnnularRingMM > 0 || rules.MinDrillToCopperClearanceMM > 0 {
 		report.Findings = append(report.Findings, drillFindings(design, rules)...)
