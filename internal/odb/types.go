@@ -132,6 +132,7 @@ type OdbLayer struct {
 type OdbDesign struct {
 	Layers   []OdbLayer `json:"layers"`
 	EDAData *EDAData `json:"-"`
+	EDADataWarnings []string `json:"edaDataWarnings,omitempty"`
 	EDADataError string `json:"edaDataError,omitempty"`
 	Profile  *ViewBox   `json:"profile,omitempty"`
 	ProfileContours []OdbContour `json:"profileContours,omitempty"`
