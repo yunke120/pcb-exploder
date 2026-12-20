@@ -156,7 +156,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		if strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") {
 			if layer.CopperGeometryReconstructed {
 				if boardProfileReady { report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer, design.ProfileContours, rules)...) }
-				report.Findings = append(report.Findings, negativeLayerNetFindings(&layer,rules)...)
+				report.Findings = append(report.Findings, negativeLayerNetFindings(&layer,rules,design.ProfileContours,boardProfileReady)...)
 				assigned,total:=negativeLayerNetCoverage(&layer)
 				message:=fmt.Sprintf("负极性铜区已按 step profile 与图元 P/N 极性完成布尔重建；PLN FID L 几何归属已覆盖 %d/%d 个铜连通区域",assigned,total)
 				if layer.CopperGeometryApproximate { message += "（包含圆弧/焊盘/线段的多边形离散近似）" }
@@ -184,7 +184,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				continue
 			}
 			if boardProfileReady { report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer,design.ProfileContours,rules)...) }
-			report.Findings = append(report.Findings, negativeLayerNetFindings(&layer,rules)...)
+			report.Findings = append(report.Findings, negativeLayerNetFindings(&layer,rules,design.ProfileContours,boardProfileReady)...)
 			assigned,total:=negativeLayerNetCoverage(&layer)
 			if assigned<total {
 				message:=fmt.Sprintf("正极性层 P/N 布尔重建已完成，但显式网络归属仅覆盖 %d/%d 个铜连通区域；未归属区域不参与异网间距和网络冲突结论",assigned,total)
