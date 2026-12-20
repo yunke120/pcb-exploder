@@ -28,6 +28,16 @@ func platedViaConnectivityCoverageFindings(design *odb.OdbDesign) []Finding {
 			}
 			if !matched {
 				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-VIA-CONNECTIVITY-%s-%d",drill.Name,fi),Severity:"warning",Rule:"PCB-VIA-CONNECTIVITY-INCOMPLETE",Layer:drill.Name,X:*hole.X,Y:*hole.Y,Message:"镀铜钻孔跨越多个铜层，但未建立至少两个铜层的几何连接引用；该 Via 的跨层短路关系未被完整检查"})
+				continue
+			}
+			for _,link:=range design.ViaLinks {
+				if !strings.EqualFold(link.DrillLayer,drill.Name) || math.Hypot(link.X-*hole.X,link.Y-*hole.Y)>0.02 { continue }
+				missingNet:=false
+				for _,ref:=range link.Pads { if len(ref.NetNames)==0 && ref.NetName=="" { missingNet=true; break } }
+				if missingNet {
+					findings=append(findings,Finding{ID:fmt.Sprintf("DRC-VIA-NET-ATTRIBUTION-%s-%d",drill.Name,fi),Severity:"warning",Rule:"PCB-VIA-NET-ATTRIBUTION-INCOMPLETE",Layer:drill.Name,X:*hole.X,Y:*hole.Y,Message:"Via 已匹配多个铜层连接区域，但至少一个区域缺少唯一显式网名；FID H 标签不能替代各铜层的独立网名归属，跨层网名短路检查不完整"})
+				}
+				break
 			}
 		}
 	}
