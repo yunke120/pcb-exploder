@@ -28,3 +28,13 @@ func TestShortestBoardSurfacePathRejectsEndpointInsideCutout(t *testing.T) {
 		t.Fatal("endpoint inside a routed cutout must not be treated as PCB surface")
 	}
 }
+
+func TestShortestBoardSurfacePathRoutesAroundConcaveBoardNotch(t *testing.T) {
+	profile:=[]odb.OdbContour{{Type:"I",Points:[][]float64{
+		{0,0},{10,0},{10,10},{6,10},{6,4},{4,4},{4,10},{0,10},
+	}}}
+	d,path,ok:=shortestBoardSurfacePath([2]float64{2,8},[2]float64{8,8},profile)
+	if !ok { t.Fatal("expected a route around the concave board notch") }
+	want:=2*math.Hypot(2,4)+2
+	if math.Abs(d-want)>1e-6 { t.Fatalf("path length %.6f, want %.6f (path=%v)",d,want,path) }
+}
