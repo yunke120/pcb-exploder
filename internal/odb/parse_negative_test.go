@@ -48,3 +48,28 @@ FID L 1 0
 	if !regionContains(t,layer.CopperContours,1,1) { t.Fatal("board background should be copper") }
 	if regionContains(t,layer.CopperContours,5,5) { t.Fatal("positive laminate pad feature should become a copper clearance") }
 }
+
+
+func TestParsePositiveCopperLayerReconstructsNegativeClearanceFeature(t *testing.T) {
+	matrix:=`STEP {
+NAME=pcb
+}
+LAYER {
+ROW=1
+TYPE=SIGNAL
+NAME=top
+POLARITY=POSITIVE
+}`
+	features:=`$1 square157.48
+$2 square50.8
+P 0.1968503937 0.1968503937 1 P 0 0
+P 0.1968503937 0.1968503937 2 N 0 0
+`
+	design,err:=Parse([]FileEntry{{Path:"job/matrix/matrix",Bytes:[]byte(matrix)},{Path:"job/steps/pcb/layers/top/features",Bytes:[]byte(features)}})
+	if err!=nil { t.Fatal(err) }
+	if len(design.Layers)!=1 { t.Fatalf("expected one copper layer, got %d",len(design.Layers)) }
+	layer:=design.Layers[0]
+	if !layer.CopperGeometryReconstructed { t.Fatalf("positive P/N copper image was not reconstructed: %s",layer.CopperGeometryError) }
+	if regionContains(t,layer.CopperContours,5,5) { t.Fatal("N-polarity clearance must be absent from final copper image") }
+	if !regionContains(t,layer.CopperContours,3.5,5) { t.Fatal("positive copper outside the N clearance should remain") }
+}
