@@ -176,6 +176,64 @@ func segmentTouchesSurfaceWithRadius(f *OdbFeature,ax,ay,bx,by,radius float64) b
    return out
  }
 
+// CopperFeatureTouchesPolyline reports whether a plated slot's swept tool
+// footprint touches a copper feature. All paths and dimensions are in mm.
+func CopperFeatureTouchesPolyline(feature OdbFeature, symbols map[int]OdbSymbol, path [][2]float64, toolRadius float64) bool {
+	if len(path) < 2 || toolRadius < 0 { return false }
+	switch feature.Kind {
+	case "pad":
+		sym, ok := symbols[feature.Symbol]
+		return ok && padTouchesPolyline(feature, sym, path, toolRadius)
+	case "line", "arc":
+		var copperPath [][2]float64
+		if feature.Kind == "line" {
+			if feature.X1 == nil || feature.Y1 == nil || feature.X2 == nil || feature.Y2 == nil { return false }
+			copperPath = [][2]float64{{*feature.X1,*feature.Y1},{*feature.X2,*feature.Y2}}
+		} else {
+			copperPath = arcPolyline(&feature, symbols)
+		}
+		if len(copperPath) < 2 { return false }
+		radius := featureCopperRadius(feature, symbols)
+		return polylineDistance(path, copperPath) <= toolRadius+radius+1e-9
+	case "surface":
+		for i:=0; i+1<len(path); i++ {
+			a,b:=path[i],path[i+1]
+			if pointInSurface(&feature,a[0],a[1]) || pointInSurface(&feature,b[0],b[1]) ||
+				segmentTouchesSurfaceWithRadius(&feature,a[0],a[1],b[0],b[1],toolRadius) { return true }
+		}
+	}
+	return false
+}
+
+// CopperComponentTouchesPolyline checks a slot footprint against reconstructed
+// copper islands, respecting holes with even-odd contour filling.
+func CopperComponentTouchesPolyline(component OdbCopperComponent, path [][2]float64, toolRadius float64) bool {
+	if len(path)<2 || toolRadius<0 { return false }
+	contours:=make([][][]float64,0,len(component.Contours))
+	for _,c:=range component.Contours {
+		if len(c.Points)>=3 { contours=append(contours,c.Points) }
+	}
+	if len(contours)==0 { return false }
+	for i:=0;i+1<len(path);i++ {
+		a,b:=path[i],path[i+1]
+		if pointInContours(contours,a[0],a[1]) || pointInContours(contours,b[0],b[1]) ||
+			pointInContours(contours,(a[0]+b[0])/2,(a[1]+b[1])/2) { return true }
+		for _,ring:=range contours {
+			if contourSegmentDistance(ring,a[0],a[1],b[0],b[1])<=toolRadius+1e-9 { return true }
+		}
+	}
+	return false
+}
+
+func featureCopperRadius(feature OdbFeature, symbols map[int]OdbSymbol) float64 {
+	sym,ok:=symbols[feature.Symbol]
+	if !ok { return 0 }
+	d:=math.Min(sym.W,sym.H)
+	if sym.D!=nil && *sym.D>0 { d=*sym.D }
+	if d<=0 || math.IsNaN(d) || math.IsInf(d,0) { return 0 }
+	return d/2
+}
+
 func FeatureArcPolyline(f *OdbFeature, symbols map[int]OdbSymbol) [][2]float64 {
 	return arcPolyline(f, symbols)
 }
