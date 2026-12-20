@@ -954,3 +954,18 @@ func TestRunChecksDrillSlotToSlotClearance(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-DRILL-CLEARANCE" { if f.ActualMM>0.001 { t.Fatalf("expected overlapping slot-to-slot clearance, got %+v",f) }; return } }
 	t.Fatalf("expected slot-to-slot clearance finding: %+v",report.Findings)
 }
+
+func TestRunChecksArcSlotAgainstRoundDrill(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	top:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&rowTop}
+	bottom:=odb.OdbLayer{Name:"bottom",Type:"SIGNAL",Row:&rowBottom}
+	arcSlot:=odb.OdbLayer{Name:"arc_slot",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{Kind:"arc",Symbol:1,DrillType:"nonplated",X1:ptr(6),Y1:ptr(5),X2:ptr(4),Y2:ptr(5),Cx:ptr(5),Cy:ptr(5)},
+	}}
+	round:=odb.OdbLayer{Name:"round",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,DrillType:"nonplated",X:ptr(5),Y:ptr(6)},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{top,bottom,arcSlot,round}},Rules{Name:"test",MinDrillToDrillClearanceMM:0.1})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-DRILL-CLEARANCE" { if f.ActualMM>0.001 { t.Fatalf("expected arc slot and round hole to intersect, got %+v",f) }; return } }
+	t.Fatalf("expected arc-slot-to-round-hole clearance finding: %+v",report.Findings)
+}
