@@ -142,6 +142,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			})
 		}
 		report.Findings = append(report.Findings, negativePlaneViaCoverageFindings(design)...)
+		report.Findings = append(report.Findings, platedSlotViaCoverageFindings(design)...)
 	}
 	for _, layer := range design.Layers {
 		// Reconstructed negative-layer copper and unique PLN net assignments feed
