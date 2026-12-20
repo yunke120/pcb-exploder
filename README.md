@@ -218,7 +218,7 @@ W = A / tCu
 ```
 
 其中 A/W/tCu 使用 mil²/mil，外层 k=0.048、内层 k=0.024。系统将估算线宽与手工 `minTrackWidthMm` 取较大值。该经验公式的系数可参考 [TI TIDUCS7](https://www.ti.com/lit/ug/tiducs7/tiducs7.pdf) 和 [Renesas 电流测量设计指南](https://www.renesas.com/en/document/whp/sensing-elements-current-measurements)。该模型不考虑邻近平面、板厚、实际热边界和电流分流；高电流设计仍需按实际叠层和热条件复核。
-启用该模型但缺少正数的设计电流、默认铜厚或允许温升时，系统会输出 `PCB-CURRENT-SIZING-CONFIG-INCOMPLETE`，不会静默地把手工线宽误当作公式计算结果；不支持的模型名称、非法图层铜厚覆盖及不存在的图层名也会分别产生配置 warning。
+启用该模型但缺少正数的设计电流、允许温升，或既没有有效默认铜厚也没有覆盖全部铜层的有效 `layerCopperThicknessUm` 时，系统会输出 `PCB-CURRENT-SIZING-CONFIG-INCOMPLETE`，不会静默地把手工线宽误当作公式计算结果；不支持的模型名称、非法图层铜厚覆盖及不存在的图层名也会分别产生配置 warning。
 
  
 ### BACKDRILL 意图与残桩覆盖
