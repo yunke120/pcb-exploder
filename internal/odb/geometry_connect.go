@@ -12,6 +12,11 @@ func padContours(sym OdbSymbol) [][][]float64 {
 	const circleSteps=96
 	circle:=func(rx,ry float64) [][]float64 { p:=make([][]float64,circleSteps); for i:=0;i<circleSteps;i++ { a:=2*math.Pi*float64(i)/circleSteps; p[i]=[]float64{rx*math.Cos(a),ry*math.Sin(a)} }; return p }
 	switch sym.Kind {
+	case "thermal":
+		// A thermal relief is not a solid disk or rectangle. Until the full
+		// spoke/air-gap outline is reconstructed, return no polygon and let DRC
+		// report an explicit unsupported-geometry warning.
+		return nil
 	case "round","unknown":
 		d:=w; if sym.D!=nil { d=*sym.D }; r:=d/2; return [][][]float64{circle(r,r)}
 	case "donut":
