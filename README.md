@@ -172,7 +172,7 @@ ODB++ Surface 解析保留每条 `OB` 轮廓的岛/孔类型，支持多岛、�
 
 ### 钻孔、孔环与孔到铜间距
 
-新增 `minAnnularRingMm` 与 `minDrillToCopperClearanceMm`。规则读取 ODB++ DRILL 图层、tools 文件中的 plated/nonplated 类型及 matrix 的 START_NAME/END_NAME 跨层范围。镀铜孔检查同心铜焊盘最小孔环，并对已解析网络的异网铜图元执行孔到铜间距；非镀铜孔检查跨层铜区，包括已重建的负极性铜区。未知钻孔类型、缺失工具尺寸、未归属网络、未重建负片和 BACKDRILL 均会产生覆盖警告；反钻残桩长度尚未实现。直线槽/弧槽参与孔到铜、孔到孔及可匹配同网络焊盘时的局部孔环检查。
+新增 `minAnnularRingMm` 与 `minDrillToCopperClearanceMm`。规则读取 ODB++ DRILL 图层、tools 文件中的 plated/nonplated 类型及 matrix 的 START_NAME/END_NAME 跨层范围。镀铜孔检查同心铜焊盘最小孔环，并对已解析网络的异网铜图元执行孔到铜间距；非镀铜孔检查跨层铜区，包括已重建的负极性铜区。未知钻孔类型、缺失工具尺寸、未归属网络和未重建负片会产生覆盖警告；BACKDRILL 的停止层与原始 Via 配对由独立规则检查，残桩长度仍需制造数据验证。直线槽/弧槽参与孔到铜、孔到孔及可匹配同网络焊盘时的局部孔环检查。
 
 
 ### 阻焊扩展
@@ -219,6 +219,12 @@ W = A / tCu
 其中 A/W/tCu 使用 mil²/mil，外层 k=0.048、内层 k=0.024。系统将估算线宽与手工 `minTrackWidthMm` 取较大值。该经验公式的系数可参考 [TI TIDUCS7](https://www.ti.com/lit/ug/tiducs7/tiducs7.pdf) 和 [Renesas 电流测量设计指南](https://www.renesas.com/en/document/whp/sensing-elements-current-measurements)。该模型不考虑邻近平面、板厚、实际热边界和电流分流；高电流设计仍需按实际叠层和热条件复核。
 
  
+### BACKDRILL 意图与残桩覆盖
+
+- 解析 `steps/<step>/layers/<layer>/attrlist` 中的层属性，识别 `.backdrill_penetrate_stop_layer`、`.drill_layer_direction` 和 `.backdrill_max_depth`。
+- 对 `ADD_TYPE=BACKDRILL` 的钻孔层，检查 START_NAME/END_NAME 是否可映射到铜层、禁止穿透层是否存在且位于声明跨层范围内、钻孔方向/最大深度属性是否有效。
+- 通过坐标容差将背钻孔与原始镀铜 Via 配对；未配对、缺少停止层或停止层越界会产生独立 warning。
+- 已成功配对的背钻仍会产生 `PCB-BACKDRILL-RESIDUAL-STUB-UNVERIFIED` warning：当前不会仅凭层序推算残桩毫米数。精确残桩判定还需要可靠的物理叠层厚度、钻尖角度、深度公差、基准面和制造商实测数据。
 ### 镀铜槽孔跨层 Via 连通
 
 - 镀铜直线槽/弧槽已进入 board-level Via 连接图；使用槽孔中心线与刀具半径形成的扫掠轮廓，检查其与各跨层铜图元/已重建铜连通分量的实际接触。
