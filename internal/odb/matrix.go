@@ -55,3 +55,20 @@ func parseMatrix(text string) []MatrixLayer {
 	}
 	return out
 }
+
+
+// parseLayerAttributes reads the simple key=value layer attrlist format.
+// Attribute names are normalized to lowercase while values remain literal.
+func parseLayerAttributes(text string) map[string]string {
+	out:=make(map[string]string)
+	for _,raw:=range strings.Split(strings.ReplaceAll(text,"\r\n","\n"),"\n") {
+		line:=strings.TrimSpace(raw)
+		if line=="" || strings.HasPrefix(line,"#") { continue }
+		i:=strings.IndexByte(line,'=')
+		if i<=0 { continue }
+		key:=strings.ToLower(strings.TrimSpace(line[:i]))
+		value:=strings.TrimSpace(line[i+1:])
+		if key!="" { out[key]=value }
+	}
+	return out
+}
