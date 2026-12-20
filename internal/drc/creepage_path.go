@@ -3,6 +3,7 @@ package drc
 import (
 	"container/heap"
 	"math"
+	"sort"
 	"strings"
 
 	"pcb-exploder/internal/odb"
@@ -68,12 +69,37 @@ func pointOnBoardMaterial(p [2]float64, profile []odb.OdbContour) bool {
 }
 
 func surfaceSegmentVisible(a,b [2]float64, profile []odb.OdbContour) bool {
-	length:=pointDistance(a,b)
-	steps:=int(math.Ceil(length/0.25))
-	if steps<8 { steps=8 }; if steps>512 { steps=512 }
-	for i:=1;i<steps;i++ {
-		t:=float64(i)/float64(steps)
-		p:=[2]float64{a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t}
+	// Split the candidate segment at every profile-edge intersection and test
+	// one point in each open interval. Unlike raster sampling, this cannot step
+	// over a narrow routed slot or a small board-profile notch.
+	ts:=[]float64{0,1}
+	dx,dy:=b[0]-a[0],b[1]-a[1]
+	for _,c:=range profile {
+		ring:=contourPoints(c)
+		for i,p:=range ring {
+			q:=ring[(i+1)%len(ring)]
+			ex,ey:=q[0]-p[0],q[1]-p[1]
+			den:=dx*ey-dy*ex
+			if math.Abs(den)>1e-12 {
+				t:=((p[0]-a[0])*ey-(p[1]-a[1])*ex)/den
+				u:=((p[0]-a[0])*dy-(p[1]-a[1])*dx)/den
+				if t>1e-10 && t<1-1e-10 && u>=-1e-10 && u<=1+1e-10 { ts=append(ts,t) }
+			} else if math.Abs((p[0]-a[0])*dy-(p[1]-a[1])*dx)<=1e-9 {
+				denom:=dx*dx+dy*dy
+				if denom>1e-20 {
+					for _,v:=range [][2]float64{p,q} {
+						t:=((v[0]-a[0])*dx+(v[1]-a[1])*dy)/denom
+						if t>1e-10 && t<1-1e-10 { ts=append(ts,t) }
+					}
+				}
+			}
+		}
+	}
+	sort.Float64s(ts)
+	for i:=0;i+1<len(ts);i++ {
+		if ts[i+1]-ts[i]<=1e-12 { continue }
+		t:=(ts[i]+ts[i+1])/2
+		p:=[2]float64{a[0]+dx*t,a[1]+dy*t}
 		if !pointOnBoardMaterial(p,profile) { return false }
 	}
 	return true
