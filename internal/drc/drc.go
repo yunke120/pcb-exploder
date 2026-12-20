@@ -402,6 +402,19 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			})
 		}
 	}
+	classNames:=make([]string,0,len(rules.NetClasses))
+	for name:=range rules.NetClasses { classNames=append(classNames,name) }
+	sort.Strings(classNames)
+	for i,classA:=range classNames {
+		for j:=i;j<len(classNames);j++ {
+			classB:=classNames[j]
+			a,b:=rules.NetClasses[classA],rules.NetClasses[classB]
+			if a.WorkingVoltageV<=0 && b.WorkingVoltageV<=0 { continue }
+			if creepageClassRequirement(classA,classB,rules)>0 { continue }
+			if !creepageMatrixHasClass(classA,rules.CreepageMatrix) && !creepageMatrixHasClass(classB,rules.CreepageMatrix) { continue }
+			report.Findings=append(report.Findings,Finding{ID:"DRC-HV-CREEPAGE-PAIR-RULE-MISSING-"+classA+"-"+classB,Severity:"warning",Rule:"PCB-HV-CREEPAGE-PAIR-RULE-MISSING",NetClassA:classA,NetClassB:classB,Message:fmt.Sprintf("高压网络类别组合 %s / %s 未配置 minCreepageMm 或 creepageMatrix 配对值；该类别组合不执行爬电距离判定",classA,classB)})
+		}
+	}
 	if !trackRuleEnabled { report.Notes = append(report.Notes, "最小线宽规则未启用：请在企业规则文件中配置 minTrackWidthMm 或 netRules（单位 mm）") }
 	if !clearanceRuleEnabled { report.Notes = append(report.Notes, "最小铜间距规则未启用：请根据工作电压、污染等级、材料及企业/安规要求配置 minClearanceMm 或 netRules（单位 mm）") }
 	report.Notes = append(report.Notes, "间距检查仅对已支持几何执行；每个未纳入检查的正极性铜图元会生成 DRC-GEOMETRY-UNSUPPORTED 警告。正极性铺铜面的多岛/内孔轮廓已纳入几何检查；独立负极性铜层已按 step profile 与 P/N 图元重建。正极性铜层内 N 极性图元的布尔差集合成、热焊盘/避让重建尚未实现。")
@@ -479,15 +492,20 @@ func creepageMatrixHasClass(className string,matrix map[string]map[string]float6
 	return false
 }
 
-func creepageRequirement(netA,netB string,rules Rules) float64 {
-	classA,a:=netClassFor(netA,rules)
-	classB,b:=netClassFor(netB,rules)
+func creepageClassRequirement(classA,classB string,rules Rules) float64 {
+	a,b:=rules.NetClasses[classA],rules.NetClasses[classB]
 	required:=math.Max(a.MinCreepageMM,b.MinCreepageMM)
 	if classA!="" && classB!="" {
 		required=math.Max(required,rules.CreepageMatrix[classA][classB])
 		required=math.Max(required,rules.CreepageMatrix[classB][classA])
 	}
 	return required
+}
+
+func creepageRequirement(netA,netB string,rules Rules) float64 {
+	classA,_:=netClassFor(netA,rules)
+	classB,_:=netClassFor(netB,rules)
+	return creepageClassRequirement(classA,classB,rules)
 }
 
 func maximumCreepageRequirement(rules Rules) float64 {
