@@ -72,6 +72,7 @@ func TestRunRoutesCreepageLowerBoundAroundMilledSlot(t *testing.T) {
 		if f.Rule=="PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND" {
 			want:=0.8+2*math.Hypot(0.09,0.05)
 			if math.Abs(f.ActualMM-want)>1e-5 { t.Fatalf("expected slot detour %.6f mm, got %.6f",want,f.ActualMM) }
+			if len(f.Path)<3 { t.Fatalf("expected route coordinates around slot, got %v",f.Path) }
 			return
 		}
 	}
