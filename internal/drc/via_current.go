@@ -59,6 +59,9 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 				classRule.ViaCurrentMaxDrillDiameterMM < classRule.ViaCurrentMinDrillDiameterMM {
 				missing = append(missing, "有效的 viaCurrentMinDrillDiameterMm/viaCurrentMaxDrillDiameterMm")
 			}
+			if strings.TrimSpace(classRule.ViaCurrentStartLayer) == "" || strings.TrimSpace(classRule.ViaCurrentEndLayer) == "" {
+				missing = append(missing, "viaCurrentStartLayer/viaCurrentEndLayer")
+			}
 			if len(missing) > 0 {
 				findings = append(findings, Finding{
 					ID: "DRC-VIA-CURRENT-CONFIG-INCOMPLETE-" + className, Severity: "warning",
@@ -128,6 +131,8 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			strings.TrimSpace(classRule.ViaCurrentQualification) == "" ||
 			classRule.ViaCurrentMinDrillDiameterMM <= 0 ||
 			classRule.ViaCurrentMaxDrillDiameterMM < classRule.ViaCurrentMinDrillDiameterMM ||
+			strings.TrimSpace(classRule.ViaCurrentStartLayer) == "" ||
+			strings.TrimSpace(classRule.ViaCurrentEndLayer) == "" ||
 			classRule.DesignCurrentA <= 0 {
 			continue
 		}
@@ -148,7 +153,8 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 		var firstQualified odb.ViaConnection
 		for _, candidate := range candidates[net] {
 			if candidate.drillDiameterMM+1e-9 < classRule.ViaCurrentMinDrillDiameterMM ||
-				candidate.drillDiameterMM-1e-9 > classRule.ViaCurrentMaxDrillDiameterMM {
+				candidate.drillDiameterMM-1e-9 > classRule.ViaCurrentMaxDrillDiameterMM ||
+				!viaCurrentSpanMatches(candidate.link, classRule.ViaCurrentStartLayer, classRule.ViaCurrentEndLayer) {
 				continue
 			}
 			actual++
@@ -162,8 +168,8 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 				ID: "DRC-VIA-CURRENT-QUALIFICATION-" + net, Severity: "warning",
 				Rule: "PCB-VIA-CURRENT-GEOMETRY-OUT-OF-QUALIFICATION",
 				Layer: link.DrillLayer, NetA: net, NetClassA: className, X: link.X, Y: link.Y,
-				Message: fmt.Sprintf("网络 %s 的已识别 Via 孔径均不在企业载流资格 %s 的孔径范围 %.3f–%.3f mm 内，未计入并联 Via 数量",
-					net, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM),
+				Message: fmt.Sprintf("网络 %s 的已识别 Via 孔径或起止铜层跨度不符合企业载流资格 %s（孔径 %.3f–%.3f mm，层跨度 %s↔%s），未计入并联 Via 数量",
+					net, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM, classRule.ViaCurrentStartLayer, classRule.ViaCurrentEndLayer),
 			})
 		}
 		if actual >= required {
@@ -178,8 +184,8 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			Severity: "error", Rule: "PCB-MIN-VIA-COUNT-FOR-CURRENT",
 			Layer: link.DrillLayer, NetA: net, NetClassA: className,
 			X: link.X, Y: link.Y, ActualCount: intPointer(actual), RequiredCount: intPointer(required),
-			Message: fmt.Sprintf("网络 %s 设计电流 %.3f A；企业载流资格 %s（孔径 %.3f–%.3f mm）给定单 Via 连续载流能力 %.3f A，降额系数 %.3f 后为 %.3f A/Via；已确认且符合资格的镀铜圆形通孔 %d 个，按数量估算至少需要 %d 个。该检查不证明并联 Via 均流或满足温升要求",
-				net, classRule.DesignCurrentA, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM, classRule.ViaCurrentCapacityA, factor, allowance, actual, required),
+			Message: fmt.Sprintf("网络 %s 设计电流 %.3f A；企业载流资格 %s（孔径 %.3f–%.3f mm，层跨度 %s↔%s）给定单 Via 连续载流能力 %.3f A，降额系数 %.3f 后为 %.3f A/Via；已确认且符合资格的镀铜圆形通孔 %d 个，按数量估算至少需要 %d 个。该检查不证明并联 Via 均流或满足温升要求",
+				net, classRule.DesignCurrentA, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM, classRule.ViaCurrentStartLayer, classRule.ViaCurrentEndLayer, classRule.ViaCurrentCapacityA, factor, allowance, actual, required),
 		})
 	}
 	return findings
@@ -231,3 +237,10 @@ func circularPlatedDrillDiameter(design *odb.OdbDesign, link odb.ViaConnection) 
 }
 
 func intPointer(value int) *int { return &value }
+
+func viaCurrentSpanMatches(link odb.ViaConnection, startLayer, endLayer string) bool {
+	return (strings.EqualFold(strings.TrimSpace(link.StartLayer), strings.TrimSpace(startLayer)) &&
+		strings.EqualFold(strings.TrimSpace(link.EndLayer), strings.TrimSpace(endLayer))) ||
+		(strings.EqualFold(strings.TrimSpace(link.StartLayer), strings.TrimSpace(endLayer)) &&
+			strings.EqualFold(strings.TrimSpace(link.EndLayer), strings.TrimSpace(startLayer)))
+}
