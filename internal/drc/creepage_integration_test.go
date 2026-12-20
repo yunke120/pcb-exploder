@@ -152,3 +152,27 @@ func TestRunUsesSymmetricCreepageMatrix(t *testing.T) {
 	}
 	if !found { t.Fatalf("expected pair-specific creepage matrix warning: %+v",report.Findings) }
 }
+
+func TestRunDoesNotApplySurfaceCreepageToPositiveInnerCopper(t *testing.T) {
+	nets:=[]odb.Net{
+		{ID:1,Name:"HV",Explicit:true,PrimitiveIdxs:[]int{0}},
+		{ID:2,Name:"RETURN",Explicit:true,PrimitiveIdxs:[]int{1}},
+	}
+	layer:=odb.OdbLayer{
+		Name:"IN1",Meta:odb.LayerMeta{Kind:"innerCopper"},
+		Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.1,H:0.1}},
+		Features:[]odb.OdbFeature{
+			{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0),Y1:ptr(0),X2:ptr(2),Y2:ptr(0)},
+			{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0),Y1:ptr(0.3),X2:ptr(2),Y2:ptr(0.3)},
+		},
+		Nets:&nets,
+	}
+	profile:=[]odb.OdbContour{{Type:"I",Points:[][]float64{{-1,-1},{3,-1},{3,1},{-1,1}}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:profile},Rules{
+		Name:"test",NetClassAssignments:map[string]string{"HV":"high","RETURN":"return"},
+		NetClasses:map[string]NetClassRule{"high":{MinCreepageMM:0.25}},
+	})
+	for _,f:=range report.Findings {
+		if strings.HasPrefix(f.Rule,"PCB-CREEPAGE-") { t.Fatalf("inner copper must use electrical clearance, not surface creepage: %+v",f) }
+	}
+}
