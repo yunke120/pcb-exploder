@@ -160,24 +160,23 @@ func parseThermalSymbol(name string) (OdbSymbol, bool) {
 		values[i] = v
 	}
 	width, height := values[0]*milToMm, values[0]*milToMm
-	idx := 1
 	if prefix == "rc_ths" || prefix == "rc_tho" || prefix == "o_ths" || prefix == "oblong_ths" {
 		height = values[1]*milToMm
-		idx = 2
 	}
-	if width <= 0 || height <= 0 || values[idx+1] < 1 || values[idx+1] > 16 || math.Trunc(values[idx+1]) != values[idx+1] { return OdbSymbol{}, false }
-	spokes := int(values[idx+1])
-	gap := values[idx+2]*milToMm
+	const angleIndex, spokeIndex, gapIndex = 2, 3, 4
+	if width <= 0 || height <= 0 || values[spokeIndex] < 1 || values[spokeIndex] > 16 || math.Trunc(values[spokeIndex]) != values[spokeIndex] { return OdbSymbol{}, false }
+	spokes := int(values[spokeIndex])
+	gap := values[gapIndex]*milToMm
 	if gap <= 0 { return OdbSymbol{}, false }
-	sym := OdbSymbol{Kind:"thermal",W:width,H:height,ThermalStyle:prefix,ThermalAngle:values[idx],ThermalSpokes:spokes,ThermalGap:gap}
+	sym := OdbSymbol{Kind:"thermal",W:width,H:height,ThermalStyle:prefix,ThermalAngle:values[angleIndex],ThermalSpokes:spokes,ThermalGap:gap}
 	if prefix == "thr" || prefix == "ths" || prefix == "s_ths" || prefix == "s_tho" || prefix == "s_thr" || prefix == "sr_ths" {
 		sym.Inner = f64(values[1]*milToMm)
 	}
 	if prefix == "rc_ths" || prefix == "rc_tho" {
-		if len(values) > idx+3 { sym.ThermalAirGap = values[idx+3]*milToMm }
+		if len(values) > 5 { sym.ThermalAirGap = values[5]*milToMm }
 	}
 	if prefix == "o_ths" || prefix == "oblong_ths" {
-		if len(values) > idx+3 { sym.ThermalLineWidth = values[idx+3]*milToMm }
+		if len(values) > 5 { sym.ThermalLineWidth = values[5]*milToMm }
 	}
 	return sym, true
 }
