@@ -8,7 +8,7 @@ import (
 )
 
 func TestUnsupportedGeometryFindingsReportsThermalRelief(t *testing.T) {
-	 sym:=odb.OdbSymbol{Kind:"thermal",W:1.524,H:1.016,ThermalStyle:"s_ths",ThermalSpokes:4,ThermalGap:0.254}
+	  sym:=odb.OdbSymbol{Kind:"thermal",W:1.524,H:1.524,ThermalStyle:"o_ths",ThermalSpokes:4,ThermalGap:0.254}
 	layer:=odb.OdbLayer{Name:"INNER1",Symbols:map[int]odb.OdbSymbol{1:sym},Features:[]odb.OdbFeature{
 		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(2),Y:ptr(3)},
 	}}
@@ -20,4 +20,11 @@ func TestUnsupportedGeometryFindingsReportsThermalRelief(t *testing.T) {
 		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(2),Y:ptr(3)},
 	}}
 	if got:=unsupportedGeometryFindings(&invalid); len(got)!=1 || !strings.Contains(got[0].Message,"参数无效") { t.Fatalf("invalid thermal parameters must not be treated as supported: %+v",got) }
+}
+
+func TestUnsupportedGeometryFindingsAcceptsReconstructedSquareThermal(t *testing.T) {
+	inner:=1.016
+	sym:=odb.OdbSymbol{Kind:"thermal",W:1.524,H:1.524,Inner:&inner,ThermalStyle:"s_ths",ThermalAngle:45,ThermalSpokes:4,ThermalGap:0.254}
+	layer:=odb.OdbLayer{Name:"INNER3",Symbols:map[int]odb.OdbSymbol{1:sym},Features:[]odb.OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(2),Y:ptr(3)}}}
+	if got:=unsupportedGeometryFindings(&layer); len(got)!=0 { t.Fatalf("supported square thermal must participate in DRC without an unsupported warning: %+v",got) }
 }
