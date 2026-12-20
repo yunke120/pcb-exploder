@@ -22,13 +22,21 @@ type ViewBox struct {
 // OdbSymbol 符号定义，对应 odb.ts OdbSymbol。
 // 可选字段用指针：nil 时 JSON 省略，与 TS 的 undefined→省略语义一致。
 type OdbSymbol struct {
-	Kind  string   `json:"kind"` // rect|round|oval|oct|donut|square|unknown
+	Kind  string   `json:"kind"` // rect|round|oval|oct|donut|square|thermal|unknown
 	W     float64  `json:"w"`    // mm
 	H     float64  `json:"h"`    // mm
 	R     *float64 `json:"r,omitempty"`
 	D     *float64 `json:"d,omitempty"`
 	Inner *float64 `json:"inner,omitempty"`
 	Rot   *float64 `json:"rot,omitempty"`
+	// Thermal-symbol parameters are retained internally until the relief outline
+	// reconstruction is implemented; dimensions are converted from ODB++ mil to mm.
+	ThermalStyle string  `json:"-"`
+	ThermalAngle float64 `json:"-"`
+	ThermalSpokes int    `json:"-"`
+	ThermalGap float64   `json:"-"`
+	ThermalAirGap float64 `json:"-"`
+	ThermalLineWidth float64 `json:"-"`
 }
 
 // OdbContour 表示 Surface 中一个独立的岛或孔轮廓，坐标单位为 mm。
