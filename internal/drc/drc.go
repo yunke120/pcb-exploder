@@ -158,7 +158,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 				message:=fmt.Sprintf("负极性铜区已按 step profile 与图元 P/N 极性完成布尔重建；PLN FID L 几何归属已覆盖 %d/%d 个铜连通区域",assigned,total)
 				if layer.CopperGeometryApproximate { message += "（包含圆弧/焊盘/线段的多边形离散近似）" }
 				message += "；仅已唯一归属的区域参与网名冲突和异网间距检查，未归属区域不作通过判定；负片铺铜线宽及跨层网络判定仍未覆盖"
-				report.Findings=append(report.Findings,Finding{ID:"DRC-NEGATIVE-NET-COVERAGE-"+layer.Name,Severity:"warning",Rule:"DRC-GEOMETRY-PARTIAL-NET-ATTRIBUTION",Layer:layer.Name,Message:message})
+				if assigned<total {
+					report.Findings=append(report.Findings,Finding{ID:"DRC-NEGATIVE-NET-COVERAGE-"+layer.Name,Severity:"warning",Rule:"DRC-GEOMETRY-PARTIAL-NET-ATTRIBUTION",Layer:layer.Name,Message:message})
+				}
 			} else {
 				message := "该负极性铜层尚未重建："
 				if layer.CopperGeometryError != "" { message += layer.CopperGeometryError } else { message += "缺少完整板框或尚有不支持的图元" }
