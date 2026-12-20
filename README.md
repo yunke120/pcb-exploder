@@ -213,3 +213,8 @@ W = A / tCu
 ```
 
 其中 A/W/tCu 使用 mil²/mil，外层 k=0.048、内层 k=0.024。系统将估算线宽与手工 `minTrackWidthMm` 取较大值。该经验公式的系数可参考 [TI TIDUCS7](https://www.ti.com/lit/ug/tiducs7/tiducs7.pdf) 和 [Renesas 电流测量设计指南](https://www.renesas.com/en/document/whp/sensing-elements-current-measurements)。该模型不考虑邻近平面、板厚、实际热边界和电流分流；高电流设计仍需按实际叠层和热条件复核。
+
+ 
+### 负片层跨层 Via 连通覆盖边界
+ 
+负极性层的 PLN 网络归属已用于同层异网间距和冲突检查，但当前板级 `viaLinks/shortCircuits` 仍主要由正极性铜层的同心焊盘生成。若镀铜钻孔跨越负极性层，DRC 会输出 `PCB-NEGATIVE-PLANE-VIA-CONNECTIVITY-UNSUPPORTED` 覆盖警告，明确提示不能仅凭现有 Via 图判定该层不存在跨层短路。钻孔到负片铜的几何间距仍由独立钻孔规则检查；该警告不表示已发现短路。
