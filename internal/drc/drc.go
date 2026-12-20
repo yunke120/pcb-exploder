@@ -168,20 +168,26 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			}
 			continue
 		}
-		negativeFeature := false
+		hasNegativeFeature := false
 		for _, feature := range layer.Features {
-			if strings.EqualFold(strings.TrimSpace(feature.Polarity), "N") {
-				negativeFeature = true
-				break
-			}
+			if strings.EqualFold(strings.TrimSpace(feature.Polarity), "N") { hasNegativeFeature = true; break }
 		}
-		if negativeFeature {
-			report.Findings = append(report.Findings, unsupportedGeometryFindings(&layer)...)
-			report.Findings = append(report.Findings, Finding{
-				ID: "DRC-GEOMETRY-UNSUPPORTED-NEGATIVE-FEATURES-" + layer.Name,
-				Severity: "warning", Rule: "DRC-GEOMETRY-UNSUPPORTED", Layer: layer.Name,
-				Message: "本层包含负极性图元；在完成与正极性铜图形的布尔差集重建前，本层不执行网名冲突、线宽和间距判定，避免将被挖除的区域误判为实际铜箔",
-			})
+		if hasNegativeFeature {
+			if !layer.CopperGeometryReconstructed {
+				report.Findings = append(report.Findings, unsupportedGeometryFindings(&layer)...)
+				message := "本层包含负极性图元，但 P/N 铜区布尔重建失败或不完整；该层不执行网名冲突、线宽和间距判定"
+				if layer.CopperGeometryError != "" { message += "：" + layer.CopperGeometryError }
+				report.Findings = append(report.Findings, Finding{ID:"DRC-GEOMETRY-UNSUPPORTED-NEGATIVE-FEATURES-"+layer.Name,Severity:"warning",Rule:"DRC-GEOMETRY-UNSUPPORTED",Layer:layer.Name,Message:message})
+				continue
+			}
+			if boardProfileReady { report.Findings = append(report.Findings, negativeLayerBoardEdgeFindings(&layer,design.ProfileContours,rules)...) }
+			report.Findings = append(report.Findings, negativeLayerNetFindings(&layer,rules)...)
+			assigned,total:=negativeLayerNetCoverage(&layer)
+			if assigned<total {
+				message:=fmt.Sprintf("正极性层 P/N 布尔重建已完成，但显式网络归属仅覆盖 %d/%d 个铜连通区域；未归属区域不参与异网间距和网络冲突结论",assigned,total)
+				report.Findings=append(report.Findings,Finding{ID:"DRC-POSITIVE-NET-COVERAGE-"+layer.Name,Severity:"warning",Rule:"DRC-GEOMETRY-PARTIAL-NET-ATTRIBUTION",Layer:layer.Name,Message:message})
+			}
+			report.Findings=append(report.Findings,Finding{ID:"DRC-POSITIVE-RECONSTRUCTED-TRACK-WIDTH-"+layer.Name,Severity:"warning",Rule:"PCB-TRACK-WIDTH-CHECK-PARTIAL",Layer:layer.Name,Message:"本层已按 P/N 极性重建最终铜区；原始走线被 N 图元裁剪后的局部线宽尚未求解，因此本层最小线宽检查暂不执行"})
 			continue
 		}
 		if rules.CheckNetConflicts && layer.Nets != nil {
