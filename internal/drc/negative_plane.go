@@ -14,7 +14,7 @@ func negativeLayerNetCoverage(layer *odb.OdbLayer)(int,int) {
 	return assigned,len(layer.CopperComponents)
 }
 
-func negativeLayerNetFindings(layer *odb.OdbLayer,rules Rules) []Finding {
+func negativeLayerNetFindings(layer *odb.OdbLayer,rules Rules,profile []odb.OdbContour,profileReady bool) []Finding {
 	if layer==nil { return nil }
 	findings:=make([]Finding,0)
 	if rules.CheckNetConflicts {
@@ -38,8 +38,22 @@ func negativeLayerNetFindings(layer *odb.OdbLayer,rules Rules) []Finding {
 			if required>0 && d+1e-9<required {
 				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-CLEARANCE-%s-C%d-C%d",layer.Name,a.Index,b.Index),Severity:"error",Rule:clearanceRuleName(a.NetName,b.NetName,rules),Layer:layer.Name,NetA:a.NetName,NetB:b.NetName,NetClassA:netClassName(a.NetName,rules),NetClassB:netClassName(b.NetName,rules),Message:clearanceFindingMessage(a.NetName,b.NetName,d,required,rules),X:x,Y:y,ActualMM:d,RequiredMM:required})
 			}
-			if creepage>0 && d+1e-9<creepage {
-				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-C%d-C%d",layer.Name,a.Index,b.Index),Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",Layer:layer.Name,NetA:a.NetName,NetB:b.NetName,NetClassA:netClassName(a.NetName,rules),NetClassB:netClassName(b.NetName,rules),Message:fmt.Sprintf("重建铜区二维直线距离 %.4f mm 低于配置爬电距离 %.4f mm；尚未沿板面槽孔路径计算",d,creepage),X:x,Y:y,ActualMM:d,RequiredMM:creepage})
+			isOuterCopper:=layer.Meta.Kind=="topCopper" || layer.Meta.Kind=="bottomCopper"
+			if creepage>0 && isOuterCopper && d+1e-9<creepage {
+				finding:=Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-C%d-C%d",layer.Name,a.Index,b.Index),Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",Layer:layer.Name,NetA:a.NetName,NetB:b.NetName,NetClassA:netClassName(a.NetName,rules),NetClassB:netClassName(b.NetName,rules),Message:fmt.Sprintf("重建铜区欧氏直线距离下界 %.4f mm 低于配置爬电距离 %.4f mm；该项不能判定绝缘合格",d,creepage),X:x,Y:y,ActualMM:d,RequiredMM:creepage}
+				if profileReady && d>1e-9 {
+					pa:=primitive{kind:"surface",contours:componentToRings(a)}
+					pb:=primitive{kind:"surface",contours:componentToRings(b)}
+					start,end,ok:=primitiveSurfaceEndpoints(pa,pb)
+					if ok {
+						if surfaceDistance,surfacePath,pathOK:=shortestBoardSurfacePath(start,end,profile); pathOK {
+							finding.PathLengthMM=surfaceDistance
+							finding.Path=surfacePath
+							finding.Message+=fmt.Sprintf("；板框/槽孔约束下二维绕行路径估算 %.4f mm，仅作路径参考，不作为通过依据",surfaceDistance)
+						} else { finding.Message+="；无法建立板框/槽孔约束下的二维路径，需人工复核" }
+					} else { finding.Message+="；无法提取可靠铜边界端点，需人工复核" }
+				} else if !profileReady { finding.Message+="；缺少完整板框，未执行板面路径估算" }
+				findings=append(findings,finding)
 			}
 		}
 	}
