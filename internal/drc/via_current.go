@@ -10,7 +10,7 @@ import (
 )
 
 // viaCurrentFindings compares configured per-via continuous-current capacity with
-// the number of geometrically confirmed plated circular through vias on each net.
+// the number of geometrically confirmed plated circular vias on each net.
 // Capacity is a company-qualified input, never inferred from drill diameter.
 type viaCurrentCandidate struct {
 	link odb.ViaConnection
@@ -92,7 +92,7 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 				ID: fmt.Sprintf("DRC-VIA-CURRENT-GEOMETRY-%d", len(findings)+1),
 				Severity: "warning", Rule: "PCB-VIA-CURRENT-GEOMETRY-UNSUPPORTED",
 				Layer: link.DrillLayer, X: link.X, Y: link.Y,
-				Message: "该跨层连接未能匹配到镀铜圆形通孔；槽孔或未知钻孔几何不计入并联通孔数量，需单独评估",
+				Message: "该跨层连接未能匹配到镀铜圆形 Via；槽孔或未知钻孔几何不计入并联通孔数量，需单独评估",
 			})
 			continue
 		}
@@ -177,7 +177,7 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			ID: fmt.Sprintf("DRC-VIA-CURRENT-COUNT-%s", net),
 			Severity: "error", Rule: "PCB-MIN-VIA-COUNT-FOR-CURRENT",
 			Layer: link.DrillLayer, NetA: net, NetClassA: className,
-			X: link.X, Y: link.Y, ActualCount: actual, RequiredCount: required,
+			X: link.X, Y: link.Y, ActualCount: intPointer(actual), RequiredCount: intPointer(required),
 			Message: fmt.Sprintf("网络 %s 设计电流 %.3f A；企业载流资格 %s（孔径 %.3f–%.3f mm）给定单 Via 连续载流能力 %.3f A，降额系数 %.3f 后为 %.3f A/Via；已确认且符合资格的镀铜圆形通孔 %d 个，按数量估算至少需要 %d 个。该检查不证明并联 Via 均流或满足温升要求",
 				net, classRule.DesignCurrentA, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM, classRule.ViaCurrentCapacityA, factor, allowance, actual, required),
 		})
@@ -229,3 +229,5 @@ func circularPlatedDrillDiameter(design *odb.OdbDesign, link odb.ViaConnection) 
 	}
 	return 0, false
 }
+
+func intPointer(value int) *int { return &value }
