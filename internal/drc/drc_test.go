@@ -1280,7 +1280,7 @@ func TestViaCurrentFindingsAcceptsSufficientParallelVias(t *testing.T) {
 		{Name: "drill", Type: "DRILL", Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.3, H: 0.3}}, Features: features},
 	}, ViaLinks: links}
 	rules := Rules{NetClassAssignments: map[string]string{"PWR": "POWER"}, NetClasses: map[string]NetClassRule{
-		"POWER": {DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8, ViaCurrentQualification: "QUAL-2026-01", ViaCurrentMinDrillDiameterMM: 0.3, ViaCurrentMaxDrillDiameterMM: 0.4},
+		"POWER": {DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8, ViaCurrentQualification: "QUAL-2026-01", ViaCurrentMinDrillDiameterMM: 0.3, ViaCurrentMaxDrillDiameterMM: 0.4, ViaCurrentStartLayer: "top", ViaCurrentEndLayer: "bottom"},
 	}}
 	if findings := viaCurrentFindings(design, rules); len(findings) != 0 {
 		t.Fatalf("three qualified vias should satisfy 9 A at 4 A per via: %+v", findings)
