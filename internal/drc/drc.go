@@ -101,6 +101,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 		report.Notes = append(report.Notes, "没有可审查的 PCB 数据")
 		return report
 	}
+	report.Findings = append(report.Findings, backdrillFindings(design)...)
 	if design.EDADataError != "" {
 		report.Findings = append(report.Findings, Finding{ID:"DRC-EDA-DATA-PARSE",Severity:"warning",Rule:"ODB-EDA-DATA-PARSE",Message:"EDA connectivity data could not be parsed: "+design.EDADataError})
 	}
