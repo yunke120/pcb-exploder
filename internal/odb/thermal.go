@@ -30,7 +30,7 @@ func thermalRoundContours(sym OdbSymbol) ([][][]float64, error) {
 	out:=make([][][]float64,0,sym.ThermalSpokes)
 	for i:=0;i<sym.ThermalSpokes;i++ {
 		center:=(sym.ThermalAngle+float64(i)*360/float64(sym.ThermalSpokes))*math.Pi/180
-		start,end:=center-span/2,center+span/2
+		start:=center-span/2
 		if sym.ThermalStyle=="thr" {
 			path:=make([][2]float64,segments+1)
 			for j:=0;j<=segments;j++ { a:=start+span*float64(j)/float64(segments); path[j]=[2]float64{midR*math.Cos(a),midR*math.Sin(a)} }
@@ -39,7 +39,7 @@ func thermalRoundContours(sym OdbSymbol) ([][][]float64, error) {
 			_,contours,err:=geomToComponents(geom)
 			if err!=nil { return nil,err }
 			for _,contour:=range contours {
-				if contour.Type=="I" { out=append(out,[][][]float64{contour.Points}...) }
+				if contour.Type=="I" { out=append(out,contour.Points) }
 			}
 			continue
 		}
@@ -48,7 +48,7 @@ func thermalRoundContours(sym OdbSymbol) ([][][]float64, error) {
 		for j:=0;j<=segments;j++ { a:=start+span*float64(j)/float64(segments); poly=append(poly,[]float64{outerR*math.Cos(a),outerR*math.Sin(a)}) }
 		for j:=segments;j>=0;j-- { a:=start+span*float64(j)/float64(segments); poly=append(poly,[]float64{innerR*math.Cos(a),innerR*math.Sin(a)}) }
 		poly=closeRing(poly)
-		out=append(out,[][]float64{poly})
+		out=append(out,poly)
 	}
 	return out,nil
 }
