@@ -864,3 +864,14 @@ func TestMinimumAnnularRingRespectsRotatedOvalPad(t *testing.T) {
 	ring,ok:=minimumAnnularRingWidth(pad,hole,symbols,0.4)
 	if !ok || ring<=0 || ring>0.06 { t.Fatalf("expected minimum ring near oval minor radius minus bore radius, got %.4f (ok=%v)",ring,ok) }
 }
+
+func TestRunDetectsTrackCopperExtendingBeyondBoardWithoutClearanceRule(t *testing.T) {
+	profile:=boardEdgeTestSquare(0,0,10,10,"I")
+	nets:=[]odb.Net{{ID:0,Name:"VIN",PrimitiveIdxs:[]int{0},Explicit:true}}
+	layer:=odb.OdbLayer{Name:"top",Meta:odb.LayerMeta{Kind:"topCopper"},Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0.1),Y1:ptr(5),X2:ptr(2),Y2:ptr(5)},
+	},Nets:&nets}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:[]odb.OdbContour{profile}},Rules{Name:"test"})
+	for _,f:=range report.Findings { if f.Rule=="PCB-COPPER-OUTSIDE-BOARD" && f.Layer=="top" { return } }
+	t.Fatalf("expected trace copper width crossing the board boundary to be detected: %+v",report.Findings)
+}
