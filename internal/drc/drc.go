@@ -289,7 +289,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 							X: x, Y: y, ActualMM: d, RequiredMM: required,
 						})
 					}
-					if creepageRequired>0 && d+1e-9<creepageRequired {
+					if creepageRequired>0 && d+1e-9<creepageRequired && layer.Meta.Kind!="innerCopper" {
 						finding:=Finding{
 							ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),
 							Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",
