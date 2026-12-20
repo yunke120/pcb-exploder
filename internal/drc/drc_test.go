@@ -999,3 +999,17 @@ func TestDrillSlotAnnularRingReportsInsufficientCopperPad(t *testing.T) {
 	for _,f:=range findings { if f.Rule=="PCB-MIN-ANNULAR-RING" { if f.ActualMM>=0.1 { t.Fatalf("expected insufficient slot annular ring, got %+v",f) }; return } }
 	t.Fatalf("expected insufficient plated slot annular ring finding: %+v",findings)
 }
+
+func TestDrillSlotAnnularRingIgnoresUnrelatedSameNetPadElsewhere(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"drill",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.2,H:0.2}},Features:[]odb.OdbFeature{
+		{SourceIndex:0,Kind:"line",Symbol:1,DrillType:"plated",X1:ptr(4.8),Y1:ptr(5),X2:ptr(5.2),Y2:ptr(5)},
+	}}
+	nets:=[]odb.Net{{ID:0,Name:"VIA_NET",PrimitiveIdxs:[]int{0},Explicit:true}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row,Symbols:map[int]odb.OdbSymbol{1:{Kind:"oval",W:0.5,H:0.3}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(50),Y:ptr(50)},
+	},Nets:&nets}
+	eda:=&odb.EDAData{Nets:[]odb.EDANet{{Index:0,Name:"VIA_NET",Subnets:[]odb.EDASubnet{{Features:[]odb.EDAFeatureRef{{Type:"H",LayerName:"drill",FeatureIndex:0}}}}}}}
+	findings:=drillSlotAnnularRingFindings(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper},EDAData:eda},Rules{MinAnnularRingMM:0.1})
+	for _,f:=range findings { if f.Rule=="PCB-MIN-ANNULAR-RING" { t.Fatalf("unrelated same-net pad must not be treated as the slot's annular pad: %+v",f) } }
+}
