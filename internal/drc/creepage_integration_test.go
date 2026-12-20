@@ -134,7 +134,7 @@ func TestRunUsesSymmetricCreepageMatrix(t *testing.T) {
 	rules:=Rules{
 		Name:"test",
 		NetClassAssignments:map[string]string{"HV":"PRIMARY_HV","CHASSIS":"CHASSIS"},
-		NetClasses:map[string]NetClassRule{"PRIMARY_HV":{WorkingVoltageV:200,MinElectricalClearanceMM:0.5},"CHASSIS":{WorkingVoltageV:200,MinElectricalClearanceMM:0.5}},
+		NetClasses:map[string]NetClassRule{"PRIMARY_HV":{WorkingVoltageV:200,OvervoltageCategory:"II",PollutionDegree:2,MaterialGroup:"IIIa",AltitudeM:ptr(0),InsulationType:"reinforced",CoatingCondition:"uncoated",MinElectricalClearanceMM:0.5},"CHASSIS":{WorkingVoltageV:200,OvervoltageCategory:"II",PollutionDegree:2,MaterialGroup:"IIIa",AltitudeM:ptr(0),InsulationType:"reinforced",CoatingCondition:"uncoated",MinElectricalClearanceMM:0.5}},
 		CreepageMatrix:map[string]map[string]float64{"CHASSIS":{"PRIMARY_HV":0.25}},
 	}
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},rules)
