@@ -180,3 +180,7 @@ func parseThermalSymbol(name string) (OdbSymbol, bool) {
 	}
 	return sym, true
 }
+
+
+// ParseSymbolForDRCTest exposes standard symbol parsing to sibling-package tests.
+func ParseSymbolForDRCTest(name string) (OdbSymbol, bool) { return parseThermalSymbol(name) }
