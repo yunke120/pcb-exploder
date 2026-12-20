@@ -34,9 +34,8 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			findings=append(findings,Finding{ID:"DRC-DRILL-SPAN-"+drill.Name,Severity:"warning",Rule:"PCB-DRILL-SPAN-UNSUPPORTED",Layer:drill.Name,Message:"无法根据 START_NAME/END_NAME 确定钻孔跨层范围，本层钻孔间距检查已跳过"})
 			continue
 		}
-		unsupportedSlotCount:=0
 		for holeIndex,hole:=range drill.Features {
-			if hole.Kind=="line" || hole.Kind=="arc" { unsupportedSlotCount++; continue }
+			if hole.Kind=="line" || hole.Kind=="arc" { continue }
 			if hole.Kind!="pad" || hole.X==nil || hole.Y==nil { continue }
 			typ:=normalizeDrillType(hole.DrillType)
 			if typ=="" {
@@ -136,9 +135,6 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 					findings=append(findings,Finding{ID:"DRC-DRILL-UNASSIGNED-"+drill.Name+"-"+layer.Name,Severity:"warning",Rule:"PCB-DRILL-CLEARANCE-COVERAGE",Layer:layer.Name,Message:"存在未能归属网络的铜图元，镀铜孔异网间距检查未覆盖这些图元"})
 				}
 			}
-		}
-		if unsupportedSlotCount>0 {
-			findings=append(findings,Finding{ID:"DRC-DRILL-SLOTS-"+drill.Name,Severity:"warning",Rule:"PCB-DRILL-SLOT-UNSUPPORTED",Layer:drill.Name,Message:fmt.Sprintf("%d 条线槽/弧槽未参与孔环宽度检查；若启用钻孔到铜间距规则，将由独立槽孔几何检查",unsupportedSlotCount)})
 		}
 	}
 	return findings
