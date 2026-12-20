@@ -72,6 +72,26 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 		}
 	}
 	candidates := map[string][]viaCurrentCandidate{}
+	knownNets := map[string]bool{}
+	addNet := func(name string) {
+		name = strings.TrimSpace(name)
+		if name != "" {
+			knownNets[name] = true
+		}
+	}
+	for _, name := range design.NetNames {
+		addNet(name)
+	}
+	for name := range rules.NetClassAssignments {
+		addNet(name)
+	}
+	// EDAData is available during in-memory DRC runs. Parsed ODB designs also
+	// copy these names into OdbDesign.NetNames so the web JSON round-trip keeps them.
+	if design.EDAData != nil {
+		for _, net := range design.EDAData.Nets {
+			addNet(net.Name)
+		}
+	}
 	seen := map[string]bool{}
 	for _, link := range design.ViaLinks {
 		layerSet := map[string]bool{}
@@ -83,7 +103,10 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 		if len(layerSet) < 2 {
 			continue
 		}
-		key := strings.ToLower(strings.TrimSpace(link.DrillLayer)) + fmt.Sprintf("@%.4f,%.4f", link.X, link.Y)
+		key := strings.ToLower(strings.TrimSpace(link.DrillLayer)) + "|" +
+			strings.ToLower(strings.TrimSpace(link.StartLayer)) + "|" +
+			strings.ToLower(strings.TrimSpace(link.EndLayer)) +
+			fmt.Sprintf("@%.4f,%.4f", link.X, link.Y)
 		if seen[key] {
 			continue
 		}
@@ -116,11 +139,12 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			continue
 		}
 		net := names[0]
+		addNet(net)
 		candidates[net] = append(candidates[net], viaCurrentCandidate{link: link, drillDiameterMM: drillDiameter})
 	}
 
-	netNames := make([]string, 0, len(candidates))
-	for net := range candidates {
+	netNames := make([]string, 0, len(knownNets))
+	for net := range knownNets {
 		netNames = append(netNames, net)
 	}
 	sort.Strings(netNames)
@@ -162,7 +186,7 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 				firstQualified = candidate.link
 			}
 		}
-		if actual == 0 {
+		if actual == 0 && len(candidates[net]) > 0 {
 			link := candidates[net][0].link
 			findings = append(findings, Finding{
 				ID: "DRC-VIA-CURRENT-QUALIFICATION-" + net, Severity: "warning",
@@ -172,11 +196,14 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 					net, classRule.ViaCurrentQualification, classRule.ViaCurrentMinDrillDiameterMM, classRule.ViaCurrentMaxDrillDiameterMM, classRule.ViaCurrentStartLayer, classRule.ViaCurrentEndLayer),
 			})
 		}
-		if actual >= required {
+		// Only enforce a zero-via requirement when the net is actually present on
+		// both configured copper layers. A single-layer net does not need a via.
+		if actual >= required || !netPresentOnLayer(design, net, classRule.ViaCurrentStartLayer) ||
+			!netPresentOnLayer(design, net, classRule.ViaCurrentEndLayer) {
 			continue
 		}
 		link := firstQualified
-		if link.DrillLayer == "" {
+		if link.DrillLayer == "" && len(candidates[net]) > 0 {
 			link = candidates[net][0].link
 		}
 		findings = append(findings, Finding{
@@ -243,4 +270,34 @@ func viaCurrentSpanMatches(link odb.ViaConnection, startLayer, endLayer string) 
 		strings.EqualFold(strings.TrimSpace(link.EndLayer), strings.TrimSpace(endLayer))) ||
 		(strings.EqualFold(strings.TrimSpace(link.StartLayer), strings.TrimSpace(endLayer)) &&
 			strings.EqualFold(strings.TrimSpace(link.EndLayer), strings.TrimSpace(startLayer)))
+}
+
+func netPresentOnLayer(design *odb.OdbDesign, netName, layerName string) bool {
+	if design == nil || strings.TrimSpace(netName) == "" || strings.TrimSpace(layerName) == "" {
+		return false
+	}
+	for i := range design.Layers {
+		layer := &design.Layers[i]
+		if !strings.EqualFold(strings.TrimSpace(layer.Name), strings.TrimSpace(layerName)) {
+			continue
+		}
+		if layer.Nets != nil {
+			for _, assigned := range *layer.Nets {
+				if strings.EqualFold(strings.TrimSpace(assigned.Name), strings.TrimSpace(netName)) {
+					return true
+				}
+			}
+		}
+		for _, component := range layer.CopperComponents {
+			if strings.EqualFold(strings.TrimSpace(component.NetName), strings.TrimSpace(netName)) {
+				return true
+			}
+			for _, assigned := range component.NetNames {
+				if strings.EqualFold(strings.TrimSpace(assigned), strings.TrimSpace(netName)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
