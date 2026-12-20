@@ -373,7 +373,11 @@ func trackWidthRequirement(netName string, layer *odb.OdbLayer, rules Rules) (fl
 	case "innerCopper":
 	default: return required,""
 	}
-	derived,ok:=ipc2221MinimumTrackWidth(classRule.DesignCurrentA,classRule.CopperThicknessUM,classRule.MaxTempRiseC,external)
+	thickness:=classRule.CopperThicknessUM
+	for layerName,value:=range classRule.LayerCopperThicknessUM {
+		if strings.EqualFold(strings.TrimSpace(layerName),strings.TrimSpace(layer.Name)) && value>0 { thickness=value; break }
+	}
+	derived,ok:=ipc2221MinimumTrackWidth(classRule.DesignCurrentA,thickness,classRule.MaxTempRiseC,external)
 	if !ok { return required,"" }
 	if derived>required { return derived,"IPC-2221" }
 	return required,""
