@@ -65,6 +65,8 @@ type NetClassRule struct {
 	ViaCurrentQualification string `json:"viaCurrentQualification,omitempty"`
 	ViaCurrentMinDrillDiameterMM float64 `json:"viaCurrentMinDrillDiameterMm,omitempty"`
 	ViaCurrentMaxDrillDiameterMM float64 `json:"viaCurrentMaxDrillDiameterMm,omitempty"`
+	ViaCurrentStartLayer string `json:"viaCurrentStartLayer,omitempty"`
+	ViaCurrentEndLayer string `json:"viaCurrentEndLayer,omitempty"`
 }
 
 func DefaultRules() Rules {
