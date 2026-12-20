@@ -70,7 +70,7 @@ func drillSlotAnnularRingFindings(design *odb.OdbDesign,rules Rules) []Finding {
 
 func minimumSlotAnnularRingWidth(slot primitive,pad odb.OdbFeature,symbols map[int]odb.OdbSymbol)(float64,bool) {
 	if pad.X==nil || pad.Y==nil { return 0,false }
-	sym,ok:=symbols[pad.Symbol]; if !ok { return 0,false }
+	sym,ok:=symbols[pad.Symbol]; if !ok || sym.Kind=="unknown" { return 0,false }
 	contours:=padContourRings(odb.PadCopperContours(pad,sym))
 	path:=primitivePath(slot)
 	if len(contours)==0 || len(path)<2 { return 0,false }
@@ -98,7 +98,7 @@ func minimumSlotAnnularRingWidth(slot primitive,pad odb.OdbFeature,symbols map[i
 
 func slotPadBoundsOverlap(slot primitive,pad odb.OdbFeature,symbols map[int]odb.OdbSymbol) bool {
 	if pad.X==nil || pad.Y==nil { return false }
-	sym,ok:=symbols[pad.Symbol]; if !ok { return false }
+	sym,ok:=symbols[pad.Symbol]; if !ok || sym.Kind=="unknown" { return false }
 	contours:=odb.PadCopperContours(pad,sym)
 	path:=primitivePath(slot)
 	if len(contours)==0 || len(path)==0 { return false }
