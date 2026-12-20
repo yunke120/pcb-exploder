@@ -153,6 +153,9 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			SourceFeatureCount: parsed.sourceFeatureCount,
 			VB:       parsed.vb,
 		}
+		if attrEntry, found := m.find(strings.ToLower(step + "/layers/" + ml.Name + "/attrlist")); found {
+			layer.Attributes = parseLayerAttributes(decodeText(attrEntry.Bytes))
+		}
 		if ml.HasRow {
 			row := ml.Row
 			layer.Row = &row
