@@ -941,3 +941,16 @@ func TestDrillSlotClearanceRejectsConflictingFIDHNetworks(t *testing.T) {
 	for _,f:=range findings { if f.Rule=="PCB-DRILL-NET-CONFLICT" && f.Severity=="error" { return } }
 	t.Fatalf("expected conflicting FID H slot ownership error: %+v",findings)
 }
+
+func TestRunChecksDrillSlotToSlotClearance(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	top:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&rowTop}
+	bottom:=odb.OdbLayer{Name:"bottom",Type:"SIGNAL",Row:&rowBottom}
+	slots:=odb.OdbLayer{Name:"slots",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,DrillType:"nonplated",X1:ptr(1),Y1:ptr(5),X2:ptr(3),Y2:ptr(5)},
+		{Kind:"line",Symbol:1,DrillType:"nonplated",X1:ptr(1),Y1:ptr(5.35),X2:ptr(3),Y2:ptr(5.35)},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{top,bottom,slots}},Rules{Name:"test",MinDrillToDrillClearanceMM:0.1})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-DRILL-CLEARANCE" { if f.ActualMM>0.001 { t.Fatalf("expected overlapping slot-to-slot clearance, got %+v",f) }; return } }
+	t.Fatalf("expected slot-to-slot clearance finding: %+v",report.Findings)
+}
