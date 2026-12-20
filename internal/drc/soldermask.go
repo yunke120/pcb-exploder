@@ -123,7 +123,7 @@ func solderMaskSliverFindings(design *odb.OdbDesign,rules Rules) []Finding {
 func minimumPadMaskExpansion(copperPad,maskPad odb.OdbFeature,copperSymbols,maskSymbols map[int]odb.OdbSymbol)(float64,bool) {
 	copperSym,cok:=copperSymbols[copperPad.Symbol]
 	maskSym,mok:=maskSymbols[maskPad.Symbol]
-	if !cok || !mok { return 0,false }
+	if !cok || !mok || copperSym.Kind=="unknown" || maskSym.Kind=="unknown" { return 0,false }
 	copperContours:=padContourRings(odb.PadCopperContours(copperPad,copperSym))
 	maskContours:=padContourRings(odb.PadCopperContours(maskPad,maskSym))
 	if len(copperContours)==0 || len(maskContours)==0 { return 0,false }
