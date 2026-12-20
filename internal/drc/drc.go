@@ -284,8 +284,23 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 							X: x, Y: y, ActualMM: d, RequiredMM: required,
 						})
 					}
-					if creepageRequired>0 && d+1e-9<creepageRequired {
-						report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:fmt.Sprintf("异网铜间二维直线距离 %.4f mm 低于配置爬电距离 %.4f mm；尚未沿板面槽孔路径计算，需进一步复核",d,creepageRequired),X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
+					if creepageRequired>0 {
+						// Creepage is a surface phenomenon: only outer copper layers
+							// participate. The board-profile path is a conservative lower
+						// bound because other copper/coverlay/material conditions are not
+						// yet modelled as obstacles or qualified insulation surfaces.
+						isOuterCopper:=layer.Meta.Kind=="topCopper" || layer.Meta.Kind=="bottomCopper"
+						if isOuterCopper && boardProfileReady {
+							start,end,ok:=primitiveSurfaceEndpoints(a,b)
+							if ok {
+								surfaceDistance,_,pathOK:=shortestBoardSurfacePath(start,end,design.ProfileContours)
+								if pathOK && surfaceDistance+1e-9<creepageRequired {
+									report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:fmt.Sprintf("板框/槽孔约束下的表面路径下界 %.4f mm 低于配置爬电距离 %.4f mm；尚未计入其他铜障碍、阻焊/涂覆及材料条件，不能据此判定绝缘合格",surfaceDistance,creepageRequired),X:x,Y:y,ActualMM:surfaceDistance,RequiredMM:creepageRequired})
+								}
+							} else if d+1e-9<creepageRequired {
+								report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-UNAVAILABLE",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:"异网铜直线距离已低于配置爬电要求，但无法提取可靠的铜边界路径端点；该项未判定通过",X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
+							}
+						}
 					}
 				}
 			}
