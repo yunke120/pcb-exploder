@@ -109,6 +109,8 @@ func TestParseMetricSurfaceCoordinatesAndArc(t *testing.T) {
 	parsed:=parseFeatures("UNITS=MM\nS P 0\nOB 0 0 I\nOC 10 0 5 0 N\nOS 10 10\nOS 0 10\nOS 0 0\nOE\nSE")
 	if len(parsed.features)!=1 || parsed.features[0].GeometryIncomplete { t.Fatalf("expected valid metric surface: %+v",parsed.features) }
 	pts:=parsed.features[0].Contours[0].Points
-	if math.Abs(pts[0][0])>1e-9 || math.Abs(pts[1][0]-10)>1e-9 { t.Fatalf("surface coordinates were not interpreted as mm: %+v",pts[:2]) }
+	maxX:=math.Inf(-1)
+	for _,p:=range pts { maxX=math.Max(maxX,p[0]) }
+	if math.Abs(pts[0][0])>1e-9 || math.Abs(maxX-10)>1e-9 { t.Fatalf("surface coordinates were not interpreted as mm: %+v",pts) }
 	if parsed.vb.W<10 || parsed.vb.W>10.1 { t.Fatalf("metric arc viewbox has wrong scale: %+v",parsed.vb) }
 }
