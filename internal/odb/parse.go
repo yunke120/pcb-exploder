@@ -273,6 +273,22 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 				if ml.Row < lo || ml.Row > hi { continue }
 				cl := byName[strings.ToLower(ml.Name)]
 				if cl == nil { continue }
+				if strings.EqualFold(strings.TrimSpace(cl.Polarity),"NEGATIVE") {
+					if !cl.CopperGeometryReconstructed { continue }
+					drillDiameter,valid:=viaDrillDiameter(drill.Symbols,hole.Symbol)
+					if !valid { continue }
+					for ci,component:=range cl.CopperComponents {
+						if !copperComponentTouchesDrillBarrel(component,*hole.X,*hole.Y,drillDiameter/2) { continue }
+						componentIndex:=ci
+						names:=append([]string(nil),component.NetNames...)
+						if component.NetName!="" { names=append(names,component.NetName) }
+						names=uniqueSortedStrings(names)
+						netName:=""; if len(names)==1 { netName=names[0] }
+						pads=append(pads,ViaPadRef{LayerName:cl.Name,FeatureIndex:-1,ComponentIndex:&componentIndex,NetName:netName,NetNames:names})
+						seenLayers[strings.ToLower(cl.Name)]=true
+					}
+					continue
+				}
 				for fi, pad := range cl.Features {
 					if pad.Kind != "pad" || pad.Polarity == "N" || pad.X == nil || pad.Y == nil || math.Hypot(*pad.X-*hole.X, *pad.Y-*hole.Y) > 0.02 { continue }
 					netName := ""
