@@ -52,21 +52,20 @@ func solderMaskFindings(design *odb.OdbDesign,rules Rules) []Finding {
 				}
 			}
 			if required<=0 { continue }
-			copperDia,ok:=symbolDiameter(copper.Symbols,pad.Symbol)
-			if !ok {
-				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-SOLDER-MASK-COPPER-SYMBOL-%s-%d",copper.Name,fi),Severity:"warning",Rule:"PCB-SOLDER-MASK-GEOMETRY-UNSUPPORTED",Layer:copper.Name,X:value(pad.X),Y:value(pad.Y),Message:"铜焊盘符号尺寸无效，无法计算阻焊扩展"})
+			if _,ok:=copper.Symbols[pad.Symbol]; !ok {
+				findings=append(findings,Finding{ID:fmt.Sprintf("DRC-SOLDER-MASK-COPPER-SYMBOL-%s-%d",copper.Name,fi),Severity:"warning",Rule:"PCB-SOLDER-MASK-GEOMETRY-UNSUPPORTED",Layer:copper.Name,X:value(pad.X),Y:value(pad.Y),Message:"铜焊盘符号缺失，无法计算阻焊扩展"})
 				continue
 			}
-			maskDia:=0.0
+			expansion:=math.Inf(-1)
 			maskIndex:=-1
 			for mi,opening:=range mask.Features {
 				if opening.Kind!="pad" || strings.EqualFold(strings.TrimSpace(opening.Polarity),"N") || opening.X==nil || opening.Y==nil { continue }
 				if math.Hypot(*opening.X-*pad.X,*opening.Y-*pad.Y)>0.02 { continue }
-				dia,valid:=symbolDiameter(mask.Symbols,opening.Symbol)
-				if valid && dia>maskDia { maskDia,maskIndex=dia,mi }
+				value,valid:=minimumPadMaskExpansion(pad,opening,copper.Symbols,mask.Symbols)
+				if valid && value>expansion { expansion,maskIndex=value,mi }
 			}
-			if maskIndex<0 { missingOpeningCount++; continue } // No opening may be intentional tenting; report coverage below.
-			expansion:=(maskDia-copperDia)/2
+			if maskIndex<0 { missingOpeningCount++; continue } // No usable same-center opening; may be intentional tenting or unsupported geometry.
+
 			if expansion+1e-9<required {
 				names:=featureNetNames(copper,fi)
 				netName:=""
@@ -114,4 +113,37 @@ func solderMaskSliverFindings(design *odb.OdbDesign,rules Rules) []Finding {
 		}
 	}
 	return findings
+}
+
+
+// minimumPadMaskExpansion measures the minimum copper-to-opening boundary
+// distance only when the complete copper pad outline is contained by the
+// opening. A smaller, offset, or differently rotated opening returns zero
+// rather than passing on a min(width,height) comparison.
+func minimumPadMaskExpansion(copperPad,maskPad odb.OdbFeature,copperSymbols,maskSymbols map[int]odb.OdbSymbol)(float64,bool) {
+	copperSym,cok:=copperSymbols[copperPad.Symbol]
+	maskSym,mok:=maskSymbols[maskPad.Symbol]
+	if !cok || !mok { return 0,false }
+	copperContours:=padContourRings(odb.PadCopperContours(copperPad,copperSym))
+	maskContours:=padContourRings(odb.PadCopperContours(maskPad,maskSym))
+	if len(copperContours)==0 || len(maskContours)==0 { return 0,false }
+	for _,ring:=range copperContours {
+		if len(ring)<3 { continue }
+		for i,p:=range ring {
+			next:=ring[(i+1)%len(ring)]
+			samples:=[][2]float64{p,{(p[0]+next[0])/2,(p[1]+next[1])/2}}
+			for _,sample:=range samples {
+				if !polygonContains(maskContours,sample[0],sample[1]) { return 0,true }
+			}
+		}
+	}
+	d,_,_:=contourSetBoundaryDistance(copperContours,maskContours)
+	if math.IsInf(d,1) || math.IsNaN(d) { return 0,false }
+	return math.Max(0,d),true
+}
+
+func padContourRings(contours [][][2]float64) [][][2]float64 {
+	out:=make([][][2]float64,0,len(contours))
+	for _,ring:=range contours { if len(ring)>=3 { out=append(out,ring) } }
+	return out
 }
