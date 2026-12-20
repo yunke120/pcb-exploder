@@ -3,6 +3,8 @@ package odb
 import (
 	"fmt"
 	"math"
+
+	"github.com/engelsjk/polygol"
 )
 
 // thermalRoundContours reconstructs the disconnected annular relief-gap sectors
@@ -50,5 +52,53 @@ func thermalRoundContours(sym OdbSymbol) ([][][]float64, error) {
 		poly=closeRing(poly)
 		out=append(out,poly)
 	}
+	return out,nil
+}
+
+
+// thermalSquareContours reconstructs square-family thermal relief copper
+// sectors. The outer/inner square (or inner circle for sr_ths) defines the
+// annular band; each spoke gap is cut as a constant-width radial slot.
+func thermalSquareContours(sym OdbSymbol) ([][][]float64, error) {
+	if sym.Kind!="thermal" || (sym.ThermalStyle!="s_ths" && sym.ThermalStyle!="s_tho" && sym.ThermalStyle!="sr_ths") {
+		return nil,fmt.Errorf("unsupported square thermal style %q",sym.ThermalStyle)
+	}
+	if sym.W<=0 || sym.Inner==nil || *sym.Inner<=0 || *sym.Inner>=sym.W || sym.ThermalSpokes<1 || sym.ThermalSpokes>16 || sym.ThermalGap<=0 || sym.ThermalCornerRadius>0 || sym.ThermalCorners!="" {
+		return nil,fmt.Errorf("invalid or unsupported square thermal dimensions")
+	}
+	half,innerHalf:=sym.W/2,*sym.Inner/2
+	square:=func(h float64) [][]float64 { return closeRing([][]float64{{-h,-h},{h,-h},{h,h},{-h,h}}) }
+	outer,err:=contoursToGeom([]OdbContour{{Type:"I",Points:square(half)}})
+	if err!=nil { return nil,err }
+	var inner polygol.Geom
+	if sym.ThermalStyle=="sr_ths" { inner=circleGeom(0,0,innerHalf) } else {
+		inner,err=contoursToGeom([]OdbContour{{Type:"I",Points:square(innerHalf)}})
+		if err!=nil { return nil,err }
+	}
+	image,err:=polygol.Difference(outer,inner)
+	if err!=nil { return nil,err }
+	for i:=0;i<sym.ThermalSpokes;i++ {
+		a:=(sym.ThermalAngle+float64(i)*360/float64(sym.ThermalSpokes))*math.Pi/180
+		dx,dy:=math.Cos(a),math.Sin(a)
+		outerT:=half/math.Max(math.Abs(dx),math.Abs(dy))
+		innerT:=innerHalf/math.Max(math.Abs(dx),math.Abs(dy))
+		if sym.ThermalStyle=="sr_ths" { innerT=innerHalf }
+		pad:=sym.ThermalGap+0.002
+		path:=[][2]float64{{dx*(innerT-pad),dy*(innerT-pad)},{dx*(outerT+pad),dy*(outerT+pad)}}
+		cut,cutErr:=strokePolylineGeom(path,sym.ThermalGap)
+		if cutErr!=nil { return nil,cutErr }
+		image,err=polygol.Difference(image,cut)
+		if err!=nil { return nil,err }
+	}
+	components,_,err:=geomToComponents(image)
+	if err!=nil { return nil,err }
+	out:=make([][][]float64,0,len(components))
+	for _,component:=range components {
+		if len(component.Contours)==0 { continue }
+		for _,contour:=range component.Contours {
+			if contour.Type=="I" { out=append(out,contour.Points); break }
+		}
+	}
+	if len(out)==0 { return nil,fmt.Errorf("thermal geometry produced no copper sectors") }
 	return out,nil
 }
