@@ -145,7 +145,7 @@ func parseSymbol(def string) OdbSymbol {
 // ODB++ dimensions are expressed in mil; angles and spoke counts are unitless.
 func parseThermalSymbol(name string) (OdbSymbol, bool) {
 	lower := strings.ToLower(name)
-	prefixes := []string{"oblong_ths", "rc_ths", "rc_tho", "sr_ths", "s_ths", "s_tho", "s_thr", "o_ths", "thr", "ths"}
+	prefixes := []string{"rc_ths", "rc_tho", "sr_ths", "s_ths", "s_tho", "s_thr", "o_ths", "thr", "ths"}
 	prefix := ""
 	for _, candidate := range prefixes {
 		if strings.HasPrefix(lower, candidate) { prefix = candidate; break }
@@ -181,6 +181,3 @@ func parseThermalSymbol(name string) (OdbSymbol, bool) {
 	return sym, true
 }
 
-
-// ParseSymbolForDRCTest exposes standard symbol parsing to sibling-package tests.
-func ParseSymbolForDRCTest(name string) (OdbSymbol, bool) { return parseThermalSymbol(name) }
