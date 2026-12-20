@@ -814,3 +814,28 @@ func TestRunDetectsNegativePlaneOutsideBoardWithoutClearanceRule(t *testing.T) {
 	for _,f:=range report.Findings { if f.Rule=="PCB-COPPER-OUTSIDE-BOARD" { return } }
 	t.Fatalf("expected negative plane outside-board finding: %+v",report.Findings)
 }
+
+func TestRunWarnsWhenViaCrossesNegativePlaneNotIncludedInViaGraph(t *testing.T) {
+	row1,row2,row3:=1,2,3
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&row1,Polarity:"POSITIVE"},
+		{Name:"plane",Type:"POWER_GROUND",Row:&row2,Polarity:"NEGATIVE",CopperGeometryReconstructed:true},
+		{Name:"bottom",Type:"SIGNAL",Row:&row3,Polarity:"POSITIVE"},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]odb.OdbFeature{{Kind:"pad",DrillType:"plated",X:ptr(5),Y:ptr(5)}}},
+	}}
+	report:=Run(design,Rules{Name:"test",CheckShorts:true})
+	for _,f:=range report.Findings { if f.Rule=="PCB-NEGATIVE-PLANE-VIA-CONNECTIVITY-UNSUPPORTED" && f.Layer=="plane" { return } }
+	t.Fatalf("expected negative-plane via connectivity coverage warning: %+v",report.Findings)
+}
+
+func TestNegativePlaneViaCoverageDoesNotWarnWhenNoPlatedViaSpansPlane(t *testing.T) {
+	row1,row2,row3:=1,2,3
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&row1,Polarity:"POSITIVE"},
+		{Name:"plane",Type:"POWER_GROUND",Row:&row2,Polarity:"NEGATIVE",CopperGeometryReconstructed:true},
+		{Name:"bottom",Type:"SIGNAL",Row:&row3,Polarity:"POSITIVE"},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"top",Features:[]odb.OdbFeature{{Kind:"pad",DrillType:"plated",X:ptr(5),Y:ptr(5)}}},
+	}}
+	findings:=negativePlaneViaCoverageFindings(design)
+	if len(findings)!=0 { t.Fatalf("unexpected warning for a via not spanning the plane: %+v",findings) }
+}
