@@ -9,7 +9,7 @@ import (
 )
 
 // negativePlaneViaCoverageFindings makes an explicit coverage gap visible:
-// current board-level viaLinks are derived from positive-layer pads only.
+// warn only when a plated via spans a negative layer whose copper geometry or net ownership is incomplete.
 func negativePlaneViaCoverageFindings(design *odb.OdbDesign) []Finding {
 	if design==nil { return nil }
 	findings:=make([]Finding,0)
@@ -32,7 +32,13 @@ func negativePlaneViaCoverageFindings(design *odb.OdbDesign) []Finding {
 			if covered { break }
 		}
 		if covered {
-			findings=append(findings,Finding{ID:"DRC-NEGATIVE-PLANE-VIA-"+plane.Name,Severity:"warning",Rule:"PCB-NEGATIVE-PLANE-VIA-CONNECTIVITY-UNSUPPORTED",Layer:plane.Name,Message:fmt.Sprintf("检测到镀铜钻孔跨越负极性层 %s；当前跨层 viaLinks/短路图使用正极性焊盘及 EDA FID H 网络标签，仅将与钻孔桶壁接触且已解析网络的 PLN 负片铜连通区域纳入跨层连通判定；未归属区域仍不作通过判定，因此该层不能据此判定跨层无短路",plane.Name)})
+			incomplete:=!plane.CopperGeometryReconstructed
+			for _,component:=range plane.CopperComponents {
+				if component.NetName=="" || component.NetConflict { incomplete=true; break }
+			}
+			if incomplete {
+				findings=append(findings,Finding{ID:"DRC-NEGATIVE-PLANE-VIA-"+plane.Name,Severity:"warning",Rule:"PCB-NEGATIVE-PLANE-VIA-CONNECTIVITY-PARTIAL",Layer:plane.Name,Message:fmt.Sprintf("检测到镀铜钻孔跨越负极性层 %s；该层铜几何未重建或存在未唯一归属 PLN 网络的铜连通区域，相关负片区域未完整纳入 Via 桶壁接触与跨层短路判定",plane.Name)})
+			}
 		}
 	}
 	return findings
