@@ -27,6 +27,10 @@ func shortestBoardSurfacePath(start,end [2]float64, profile []odb.OdbContour) (f
 	for _,p:=range surfaceVisibilityVertices(profile) {
 		if pointDistance(p,start)>1e-9 && pointDistance(p,end)>1e-9 { nodes=append(nodes,p) }
 	}
+	// Bound worst-case O(V^2 * profileEdges) visibility checks on highly
+	// tessellated mechanical profiles. The caller still emits the universal
+	// Euclidean lower-bound warning when this estimate is unavailable.
+	if len(nodes)>128 { return 0,nil,false }
 	if len(nodes)==2 {
 		if surfaceSegmentVisible(start,end,profile) { return pointDistance(start,end),[][2]float64{start,end},true }
 		return 0,nil,false
