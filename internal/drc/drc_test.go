@@ -1241,14 +1241,14 @@ func TestViaCurrentFindingsRequiresEnoughQualifiedParallelVias(t *testing.T) {
 			}},
 		},
 		ViaLinks: []odb.ViaConnection{
-			{DrillLayer: "drill", X: 1, Y: 1, Pads: []odb.ViaPadRef{{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"}}},
-			{DrillLayer: "drill", X: 2, Y: 2, Pads: []odb.ViaPadRef{{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"}}},
+			{DrillLayer: "drill", X: 1, Y: 1, StartLayer: "top", EndLayer: "bottom", Pads: []odb.ViaPadRef{{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"}}},
+			{DrillLayer: "drill", X: 2, Y: 2, StartLayer: "top", EndLayer: "bottom", Pads: []odb.ViaPadRef{{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"}}},
 		},
 	}
 	rules := Rules{
 		NetClassAssignments: map[string]string{"PWR": "POWER"},
 		NetClasses: map[string]NetClassRule{"POWER": {
-			DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8, ViaCurrentQualification: "QUAL-2026-01", ViaCurrentMinDrillDiameterMM: 0.3, ViaCurrentMaxDrillDiameterMM: 0.4,
+			DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8, ViaCurrentQualification: "QUAL-2026-01", ViaCurrentMinDrillDiameterMM: 0.3, ViaCurrentMaxDrillDiameterMM: 0.4, ViaCurrentStartLayer: "top", ViaCurrentEndLayer: "bottom",
 		}},
 	}
 	findings := viaCurrentFindings(design, rules)
@@ -1270,7 +1270,7 @@ func TestViaCurrentFindingsAcceptsSufficientParallelVias(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		x := float64(i)
 		features = append(features, odb.OdbFeature{Kind: "pad", Symbol: 1, DrillType: "plated", X: ptr(x), Y: ptr(1)})
-		links = append(links, odb.ViaConnection{DrillLayer: "drill", X: x, Y: 1, Pads: []odb.ViaPadRef{
+		links = append(links, odb.ViaConnection{DrillLayer: "drill", X: x, Y: 1, StartLayer: "top", EndLayer: "bottom", Pads: []odb.ViaPadRef{
 			{LayerName: "top", NetName: "PWR"}, {LayerName: "bottom", NetName: "PWR"},
 		}})
 	}
@@ -1295,7 +1295,7 @@ func TestViaCurrentFindingsWarnsOnAmbiguousViaNetAttribution(t *testing.T) {
 		{Name: "drill", Type: "DRILL", Symbols: map[int]odb.OdbSymbol{1: {Kind: "round", W: 0.3, H: 0.3}}, Features: []odb.OdbFeature{
 			{Kind: "pad", Symbol: 1, DrillType: "plated", X: ptr(1), Y: ptr(1)},
 		}},
-	}, ViaLinks: []odb.ViaConnection{{DrillLayer: "drill", X: 1, Y: 1, Pads: []odb.ViaPadRef{
+	}, ViaLinks: []odb.ViaConnection{{DrillLayer: "drill", X: 1, Y: 1, StartLayer: "top", EndLayer: "bottom", Pads: []odb.ViaPadRef{
 		{LayerName: "top", NetNames: []string{"PWR", "GND"}},
 		{LayerName: "bottom", NetName: "PWR"},
 	}}}}
