@@ -1082,3 +1082,15 @@ func TestPlatedViaConnectivityCoverageAcceptsTwoLayerLink(t *testing.T) {
 	},ViaLinks:[]odb.ViaConnection{{DrillLayer:"drill",X:5,Y:5,Pads:[]odb.ViaPadRef{{LayerName:"top",FeatureIndex:1},{LayerName:"bottom",FeatureIndex:2}}}}}
 	if findings:=platedViaConnectivityCoverageFindings(design); len(findings)!=0 { t.Fatalf("two-layer via link should be covered: %+v",findings) }
 }
+
+func TestPlatedViaConnectivityCoverageWarnsWhenLayerNetIsUnassigned(t *testing.T) {
+	rowTop,rowBottom:=1,2
+	design:=&odb.OdbDesign{Layers:[]odb.OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]odb.OdbFeature{{Kind:"pad",DrillType:"plated",X:ptr(5),Y:ptr(5)}}},
+	},ViaLinks:[]odb.ViaConnection{{DrillLayer:"drill",X:5,Y:5,Pads:[]odb.ViaPadRef{{LayerName:"top",FeatureIndex:1,NetName:"GND",NetNames:[]string{"GND"}},{LayerName:"bottom",FeatureIndex:2}}}}}
+	findings:=platedViaConnectivityCoverageFindings(design)
+	for _,f:=range findings { if f.Rule=="PCB-VIA-NET-ATTRIBUTION-INCOMPLETE" { return } }
+	t.Fatalf("expected warning for a via layer without explicit net ownership: %+v",findings)
+}
