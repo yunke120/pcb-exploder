@@ -647,10 +647,17 @@ func supportedPadSymbol(sym odb.OdbSymbol) bool {
 	switch sym.Kind {
 	case "round", "unknown", "donut", "oval", "oct", "square", "rect": return true
 	case "thermal":
-		if (sym.ThermalStyle!="thr" && sym.ThermalStyle!="ths") || sym.Inner==nil || *sym.Inner<=0 || sym.W<=*sym.Inner || sym.ThermalSpokes<1 || sym.ThermalSpokes>16 || sym.ThermalGap<=0 { return false }
-		midR:=(sym.W/2+*sym.Inner/2)/2
-		span:=sym.ThermalGap/midR
-		return midR>0 && span>0 && span<2*math.Pi/float64(sym.ThermalSpokes)
+		switch sym.ThermalStyle {
+		case "thr","ths":
+			if sym.Inner==nil || *sym.Inner<=0 || sym.W<=*sym.Inner || sym.ThermalSpokes<1 || sym.ThermalSpokes>16 || sym.ThermalGap<=0 { return false }
+			midR:=(sym.W/2+*sym.Inner/2)/2
+			span:=sym.ThermalGap/midR
+			return midR>0 && span>0 && span<2*math.Pi/float64(sym.ThermalSpokes) && len(odb.PadCopperContours(odb.OdbFeature{X:ptr(0),Y:ptr(0)},sym))>0
+		case "s_ths","s_tho","sr_ths":
+			if sym.Inner==nil || *sym.Inner<=0 || sym.W<=*sym.Inner || sym.ThermalSpokes<1 || sym.ThermalSpokes>16 || sym.ThermalGap<=0 || sym.ThermalCornerRadius>0 || sym.ThermalCorners!="" { return false }
+			return len(odb.PadCopperContours(odb.OdbFeature{X:ptr(0),Y:ptr(0)},sym))>0
+		}
+		return false
 	}
 	return false
 }
