@@ -451,7 +451,7 @@ func TestPolygonPolygonDistanceDetectsNestedCopperButNotHole(t *testing.T) {
 	}
 }
 
-func TestNegativeLayerReconstructionStillWarnsUntilNetAttributionExists(t *testing.T) {
+func TestNegativeLayerReconstructionReportsPartialNetCoverage(t *testing.T) {
 	layer := odb.OdbLayer{Name:"NEG_CU",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperGeometryApproximate:true,CopperContours:[]odb.OdbContour{
 		{Type:"I",Points:[][]float64{{0,0},{1,0},{1,1},{0,1},{0,0}}},
 	}}
