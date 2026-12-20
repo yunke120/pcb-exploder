@@ -1207,3 +1207,23 @@ func TestRunAcceptsExplicitHighVoltageInsulationContext(t *testing.T) {
 		if f.Rule=="PCB-HV-INSULATION-CONTEXT-INCOMPLETE" { t.Fatalf("complete insulation context was rejected: %+v",f) }
 	}
 }
+
+func TestRunWarnsForMissingCreepageMatrixPairs(t *testing.T) {
+	report:=Run(&odb.OdbDesign{},Rules{
+		Name:"test",
+		NetClasses:map[string]NetClassRule{
+			"HV_A":{WorkingVoltageV:400},
+			"HV_B":{WorkingVoltageV:400},
+			"RETURN":{},
+		},
+		CreepageMatrix:map[string]map[string]float64{
+			"HV_A":{"HV_B":2.0},
+			"HV_B":{"HV_A":2.0},
+		},
+	})
+	missing:=0
+	for _,f:=range report.Findings {
+		if f.Rule=="PCB-HV-CREEPAGE-PAIR-RULE-MISSING" { missing++ }
+	}
+	if missing!=2 { t.Fatalf("expected two uncovered HV class pairs, got %d findings: %+v",missing,report.Findings) }
+}
