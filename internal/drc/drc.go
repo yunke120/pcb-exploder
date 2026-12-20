@@ -616,6 +616,8 @@ func unsupportedGeometryFindings(layer *odb.OdbLayer) []Finding {
 			sym, ok := layer.Symbols[f.Symbol]
 			if !ok {
 				reason = "焊盘引用了缺失的符号定义"
+			} else if sym.Kind == "thermal" {
+				reason = fmt.Sprintf("ODB++ 热焊盘符号 %s（外形 %.3f×%.3f mm，%d 根辐条，辐条间隙参数 %.3f mm）尚未完成辐条/隔离环布尔重建", sym.ThermalStyle, sym.W, sym.H, sym.ThermalSpokes, sym.ThermalGap)
 			} else if !supportedPadSymbol(sym.Kind) {
 				reason = fmt.Sprintf("%s 焊盘尚未纳入间距几何计算", sym.Kind)
 			} else if sym.W <= 0 || sym.H <= 0 {
