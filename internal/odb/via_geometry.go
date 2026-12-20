@@ -15,7 +15,7 @@ func viaDrillDiameter(symbols map[int]OdbSymbol,index int)(float64,bool) {
 // copperComponentTouchesDrillBarrel only accepts a negative-plane component
 // when its reconstructed copper reaches the drill barrel: the drill center is
 // in copper, or the nearest copper boundary is within the bore radius plus a
-// small polygonization tolerance. A larger antipad is not treated as a via tie.
+// 0.01 mm polygonization tolerance. A larger antipad is not treated as a via tie.
 func copperComponentTouchesDrillBarrel(component OdbCopperComponent,x,y,drillRadius float64) bool {
 	inside:=false
 	best:=math.Inf(1)
@@ -28,7 +28,7 @@ func copperComponentTouchesDrillBarrel(component OdbCopperComponent,x,y,drillRad
 			best=math.Min(best,pointSegmentDistance2D(x,y,a[0],a[1],b[0],b[1]))
 		}
 	}
-	return inside || best<=drillRadius+0.03
+	return inside || best<=drillRadius+0.01
 }
 
 func pointInRing2D(ring [][]float64,x,y float64) bool {
