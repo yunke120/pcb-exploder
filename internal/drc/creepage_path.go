@@ -59,7 +59,10 @@ func pointOnBoardMaterial(p [2]float64, profile []odb.OdbContour) bool {
 	for _,c:=range profile {
 		ring:=contourPoints(c)
 		if len(ring)<3 { continue }
-		if pointOnRingBoundary(p,ring) { continue } // the physical profile edge is traversable
+		if pointOnRingBoundary(p,ring) {
+			if strings.EqualFold(c.Type,"I") { inside=true }
+			continue // the physical profile edge is traversable
+		}
 		if pointInRingStrict(p,ring) {
 			if strings.EqualFold(c.Type,"H") { return false }
 			if strings.EqualFold(c.Type,"I") { inside=true }
