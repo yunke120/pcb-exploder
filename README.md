@@ -278,3 +278,16 @@ IPC-2221 载流线宽规则支持网络类别内的 `layerCopperThicknessUm` 覆
 - features 文件坐标现在按其 `UNITS=MM` / `UNITS=INCH` 转换；缺失指令时按 ODB++ 产品模型默认 imperial 处理。
 - 标准符号尺寸默认遵循该 features 文件单位：MM 下为 micron，INCH 下为 mil；符号定义显式后缀 `M` / `I` 分别按 micron / mil 解释。
 - 热焊盘参数解析区分圆形、方形、圆方形、矩形、椭圆和 oblong 家族，并保留圆角半径/角组合等附加参数。除已完成的 round `thr` / `ths` 外，其他热焊盘几何仍明确报告为 unsupported，不会误用圆形模型。
+
+
+### 高电流网络的并联过孔载流检查（企业标定模型）
+
+网络类别可配置：
+
+- `viaCurrentCapacityA`：单个已验证镀铜通孔在指定企业工艺/板厚/孔径/孔铜厚度/温升条件下允许的连续载流能力，单位 A。
+- `viaCurrentDeratingFactor`：额外降额系数，范围 `(0, 1]`；省略或设为 0 时按 1.0 处理。实际建议由企业结合温升测试、热仿真和电流分配裕量标定。
+- `designCurrentA`：该网络类别的设计电流。系统按 `ceil(designCurrentA / (viaCurrentCapacityA × viaCurrentDeratingFactor))` 估算所需并联通孔数量，并与 ODB++ Via 连接图中已确认的镀铜圆形通孔数量比较。
+
+该检查只统计至少连接两个铜层、且能与钻孔层中镀铜圆形 pad hole 几何匹配的 Via。网名缺失/冲突、钻孔几何未匹配时会输出覆盖警告，不会把未知 Via 计入可用数量。镀铜槽孔、盲埋孔特殊结构、不同孔径/板厚混合并联、过孔间电流分配、热耦合和焊盘/铜平面扩散效应仍需单独评估。
+
+**重要边界：** `viaCurrentCapacityA` 是企业验证输入，不是系统按孔径自动计算出的 IPC 额定值；没有经过工艺/温升验证的容量不得用于设计放行。该数量检查也不证明每个 Via 实际均流或满足温升限制。
