@@ -261,6 +261,8 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 		if !ok1 || !ok2 { continue }
 		lo, hi := r1, r2
 		if lo > hi { lo, hi = hi, lo }
+		holeAssignments:=map[int][]EDAFeatureAssignment{}
+		if edaData!=nil { holeAssignments=edaData.FeatureAssignments(drill.Name,"H") }
 		for _, hole := range drill.Features {
 			if hole.Kind != "pad" || hole.X == nil || hole.Y == nil { continue }
 			typ := strings.ToLower(hole.DrillType)
@@ -291,7 +293,7 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 			seenNames := make(map[string]bool)
 			names := make([]string, 0)
 			if edaData!=nil && hole.SourceIndex>=0 {
-				for _,assignment:=range edaData.FeatureAssignments(drill.Name,"H")[hole.SourceIndex] {
+				for _,assignment:=range holeAssignments[hole.SourceIndex] {
 					if assignment.NetName!="" && !seenNames[assignment.NetName] { seenNames[assignment.NetName]=true; names=append(names,assignment.NetName) }
 				}
 			}
