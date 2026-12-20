@@ -139,7 +139,7 @@ type FileEntry struct {
 
 type ViaPadRef struct {
 	LayerName string `json:"layerName"`
-	FeatureIndex int `json:"featureIndex"`
+	FeatureIndex int `json:"featureIndex"` // -1 when this reference points to a copper component
 	ComponentIndex *int `json:"componentIndex,omitempty"`
 	NetName string `json:"netName,omitempty"`
 	NetNames []string `json:"netNames,omitempty"`
