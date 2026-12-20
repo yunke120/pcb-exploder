@@ -38,3 +38,14 @@ NAME=inner
 		t.Fatalf("missing polarity should default to positive: %+v", layers[2])
 	}
 }
+
+
+func TestParseLayerAttributesPreservesBackdrillMetadata(t *testing.T) {
+	attrs:=parseLayerAttributes(`.backdrill_penetrate_stop_layer=signal_2
+.drill_layer_direction=bottom2top
+.backdrill_max_depth=125.0
+`)
+	if attrs[".backdrill_penetrate_stop_layer"]!="signal_2" { t.Fatalf("unexpected stop layer: %+v",attrs) }
+	if attrs[".drill_layer_direction"]!="bottom2top" { t.Fatalf("unexpected drill direction: %+v",attrs) }
+	if attrs[".backdrill_max_depth"]!="125.0" { t.Fatalf("unexpected max depth: %+v",attrs) }
+}
