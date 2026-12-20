@@ -103,7 +103,8 @@ func featureRegionGeom(f OdbFeature, symbols map[int]OdbSymbol) (polygol.Geom, b
 			points := make([][]float64, 0, len(ring)+1)
 			for _, p := range ring { points = append(points, []float64{p[0], p[1]}) }
 			points = closeRing(points)
-			typ := "H"; if i == 0 { typ = "I" }
+			typ := "H"
+			if sym.Kind=="thermal" || i==0 { typ = "I" }
 			contours[i] = OdbContour{Type: typ, Points: points}
 		}
 		g, err := contoursToGeom(contours)
