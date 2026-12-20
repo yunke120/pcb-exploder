@@ -149,3 +149,16 @@ func TestReconstructPositiveLayerSubtractsRoundThermalReliefSectors(t *testing.T
 	if regionContains(t,region.Contours,5+0.45,5+0.45) { t.Fatal("N-polarity thermal sector must remove copper at its configured angle") }
 	if !regionContains(t,region.Contours,5+0.635,5) { t.Fatal("copper outside the thermal gap sectors should remain") }
 }
+
+func TestReconstructPositiveLayerSubtractsSquareThermalSpokeGaps(t *testing.T) {
+	sym,ok:=parseThermalSymbol("s_ths60x40x45x4x10")
+	if !ok { t.Fatal("square thermal symbol should parse") }
+	layer:=OdbLayer{Polarity:"POSITIVE",Symbols:map[int]OdbSymbol{1:sym},Features:[]OdbFeature{
+		{Kind:"surface",Polarity:"P",Contours:[]OdbContour{squareContour(0,0,10,10,"I")}},
+		{Kind:"pad",Symbol:1,Polarity:"N",X:regionFloat(5),Y:regionFloat(5)},
+	}}
+	region,err:=ReconstructCopperRegion(layer,nil)
+	if err!=nil { t.Fatal(err) }
+	if regionContains(t,region.Contours,5,5.65) { t.Fatal("N-polarity square thermal copper sector must be removed") }
+	if !regionContains(t,region.Contours,5.6,5.6) { t.Fatal("45-degree spoke gap should remain copper in the surrounding plane") }
+}
