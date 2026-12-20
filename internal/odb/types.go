@@ -112,7 +112,7 @@ type OdbLayer struct {
 	StartName string `json:"startName,omitempty"`
 	EndName string `json:"endName,omitempty"`
 	AddType string `json:"addType,omitempty"`
-	Attributes map[string]string `json:"-"`
+	Attributes map[string]string `json:"attributes,omitempty"`
 	Meta     LayerMeta            `json:"meta"`
 	Symbols  map[int]OdbSymbol    `json:"symbols"`
 	Features []OdbFeature         `json:"features"`
