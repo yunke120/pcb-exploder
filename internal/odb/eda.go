@@ -218,3 +218,26 @@ func ComputeEDANets(layer *OdbLayer, data *EDAData) ([]Net, bool) {
 	if len(nets) == 0 { return nil, false }
 	return nets, true
 }
+
+func mergeNetNames(primary []string, data *EDAData) []string {
+	out := make([]string, 0, len(primary))
+	seen := map[string]bool{}
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		key := strings.ToLower(name)
+		if name == "" || seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, name)
+	}
+	for _, name := range primary {
+		add(name)
+	}
+	if data != nil {
+		for _, net := range data.Nets {
+			add(net.Name)
+		}
+	}
+	return out
+}
