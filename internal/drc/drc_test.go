@@ -452,8 +452,8 @@ func TestPolygonPolygonDistanceDetectsNestedCopperButNotHole(t *testing.T) {
 }
 
 func TestNegativeLayerReconstructionReportsPartialNetCoverage(t *testing.T) {
-	layer := odb.OdbLayer{Name:"NEG_CU",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperGeometryApproximate:true,CopperContours:[]odb.OdbContour{
-		{Type:"I",Points:[][]float64{{0,0},{1,0},{1,1},{0,1},{0,0}}},
+	layer := odb.OdbLayer{Name:"NEG_CU",Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperGeometryApproximate:true,CopperComponents:[]odb.OdbCopperComponent{
+		{Index:0,Contours:[]odb.OdbContour{{Type:"I",Points:[][]float64{{0,0},{1,0},{1,1},{0,1},{0,0}}}}},
 	}}
 	report := Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},Rules{Name:"test",MinClearanceMM:0.2})
 	if report.Summary.Errors != 0 || report.Summary.Warnings != 1 { t.Fatalf("expected only a coverage warning, got %+v",report) }
