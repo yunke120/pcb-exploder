@@ -62,6 +62,9 @@ type NetClassRule struct {
 	ViaCurrentCapacityA float64 `json:"viaCurrentCapacityA,omitempty"`
 	// Optional 0..1 derating factor; zero means 1.0 (no additional derating).
 	ViaCurrentDeratingFactor float64 `json:"viaCurrentDeratingFactor,omitempty"`
+	ViaCurrentQualification string `json:"viaCurrentQualification,omitempty"`
+	ViaCurrentMinDrillDiameterMM float64 `json:"viaCurrentMinDrillDiameterMm,omitempty"`
+	ViaCurrentMaxDrillDiameterMM float64 `json:"viaCurrentMaxDrillDiameterMm,omitempty"`
 }
 
 func DefaultRules() Rules {
