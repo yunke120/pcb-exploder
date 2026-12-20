@@ -1229,6 +1229,61 @@ func TestRunWarnsForMissingCreepageMatrixPairs(t *testing.T) {
 }
 
 
+
+func TestViaCurrentFindingsReportsZeroViasWhenNetSpansQualifiedLayers(t *testing.T) {
+	topNets := []odb.Net{{Name: "PWR", Explicit: true}}
+	bottomNets := []odb.Net{{Name: "PWR", Explicit: true}}
+	design := &odb.OdbDesign{
+		NetNames: []string{"PWR"},
+		Layers: []odb.OdbLayer{
+			{Name: "top", Type: "SIGNAL", Nets: &topNets},
+			{Name: "bottom", Type: "SIGNAL", Nets: &bottomNets},
+		},
+	}
+	rules := Rules{
+		NetClassAssignments: map[string]string{"PWR": "POWER"},
+		NetClasses: map[string]NetClassRule{"POWER": {
+			DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8,
+			ViaCurrentQualification: "QUAL-2026-01",
+			ViaCurrentMinDrillDiameterMM: 0.3, ViaCurrentMaxDrillDiameterMM: 0.4,
+			ViaCurrentStartLayer: "top", ViaCurrentEndLayer: "bottom",
+		}},
+	}
+	findings := viaCurrentFindings(design, rules)
+	for _, finding := range findings {
+		if finding.Rule == "PCB-MIN-VIA-COUNT-FOR-CURRENT" {
+			if finding.ActualCount == nil || finding.RequiredCount == nil ||
+				*finding.ActualCount != 0 || *finding.RequiredCount != 3 {
+				t.Fatalf("expected zero installed vias versus three required: %+v", finding)
+			}
+			return
+		}
+	}
+	t.Fatalf("expected zero-via count error for net spanning both qualified layers, got %+v", findings)
+}
+
+func TestViaCurrentFindingsDoesNotRequireViaForSingleLayerNet(t *testing.T) {
+	topNets := []odb.Net{{Name: "PWR", Explicit: true}}
+	design := &odb.OdbDesign{
+		NetNames: []string{"PWR"},
+		Layers: []odb.OdbLayer{{Name: "top", Type: "SIGNAL", Nets: &topNets}},
+	}
+	rules := Rules{
+		NetClassAssignments: map[string]string{"PWR": "POWER"},
+		NetClasses: map[string]NetClassRule{"POWER": {
+			DesignCurrentA: 9, ViaCurrentCapacityA: 5, ViaCurrentDeratingFactor: 0.8,
+			ViaCurrentQualification: "QUAL-2026-01",
+			ViaCurrentMinDrillDiameterMM: 0.3, ViaCurrentMaxDrillDiameterMM: 0.4,
+			ViaCurrentStartLayer: "top", ViaCurrentEndLayer: "bottom",
+		}},
+	}
+	for _, finding := range viaCurrentFindings(design, rules) {
+		if finding.Rule == "PCB-MIN-VIA-COUNT-FOR-CURRENT" {
+			t.Fatalf("single-layer net must not require an interlayer via: %+v", finding)
+		}
+	}
+}
+
 func TestViaCurrentFindingsRequiresEnoughQualifiedParallelVias(t *testing.T) {
 	rowTop, rowBottom := 1, 2
 	design := &odb.OdbDesign{
