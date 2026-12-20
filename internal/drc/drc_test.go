@@ -823,7 +823,7 @@ func TestRunWarnsWhenViaCrossesNegativePlaneNotIncludedInViaGraph(t *testing.T) 
 		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]odb.OdbFeature{{Kind:"pad",DrillType:"plated",X:ptr(5),Y:ptr(5)}}},
 	}}
 	report:=Run(design,Rules{Name:"test",CheckShorts:true})
-	for _,f:=range report.Findings { if f.Rule=="PCB-NEGATIVE-PLANE-VIA-CONNECTIVITY-UNSUPPORTED" && f.Layer=="plane" { return } }
+	for _,f:=range report.Findings { if f.Rule=="PCB-NEGATIVE-PLANE-VIA-CONNECTIVITY-PARTIAL" && f.Layer=="plane" { return } }
 	t.Fatalf("expected negative-plane via connectivity coverage warning: %+v",report.Findings)
 }
 
