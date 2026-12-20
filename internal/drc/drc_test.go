@@ -1,6 +1,7 @@
 package drc
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"math"
@@ -1149,7 +1150,11 @@ func TestBackdrillFindingsValidatesStopLayerAndMatchesPrimaryVia(t *testing.T) {
 			{Kind:"pad",Symbol:2,DrillType:"nonplated",X:ptr(5),Y:ptr(8)},
 		}},
 	}}
-	findings:=backdrillFindings(design)
+	raw,err:=json.Marshal(design)
+	if err!=nil { t.Fatal(err) }
+	var decoded odb.OdbDesign
+	if err:=json.Unmarshal(raw,&decoded); err!=nil { t.Fatal(err) }
+	findings:=backdrillFindings(&decoded)
 	for _,finding:=range findings {
 		if finding.Rule=="PCB-BACKDRILL-RESIDUAL-STUB-UNVERIFIED" { return }
 	}
