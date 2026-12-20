@@ -16,4 +16,8 @@ func TestUnsupportedGeometryFindingsReportsThermalRelief(t *testing.T) {
 	if len(findings)!=1 || findings[0].Rule!="DRC-GEOMETRY-UNSUPPORTED" || !strings.Contains(findings[0].Message,"热焊盘") {
 		t.Fatalf("thermal relief must produce an explicit geometry-coverage warning: %+v",findings)
 	}
+	invalid:=odb.OdbLayer{Name:"INNER2",Symbols:map[int]odb.OdbSymbol{1:{Kind:"thermal",ThermalStyle:"thr",W:1.5,H:1.5,ThermalSpokes:4,ThermalGap:0.2}},Features:[]odb.OdbFeature{
+		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(2),Y:ptr(3)},
+	}}
+	if got:=unsupportedGeometryFindings(&invalid); len(got)!=1 || !strings.Contains(got[0].Message,"参数无效") { t.Fatalf("invalid thermal parameters must not be treated as supported: %+v",got) }
 }
