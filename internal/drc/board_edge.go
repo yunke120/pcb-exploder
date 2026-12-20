@@ -136,7 +136,7 @@ func primitiveProfileBoundaryDistance(p primitive, profile [][][2]float64) (floa
 				if d<best { best,bx,by=d,x,y }
 			} }
 		}
-		return math.Max(0,best-p.r),bx,by
+		return best-p.r,bx,by
 	}
 	return contourSetBoundaryDistance(p.contours,profile)
 }
