@@ -235,7 +235,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 	viaLinks, shortCircuits := buildViaConnectivity(layers, matrixCopper, edaData)
 	edaWarnings:=[]string{}
 	if edaData!=nil { edaWarnings=append(edaWarnings,edaData.Warnings...) }
-	return &OdbDesign{Layers: layers, EDAData: edaData, EDADataWarnings:edaWarnings, EDADataError: edaDataError, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
+	return &OdbDesign{Layers: layers, EDAData: edaData, EDADataWarnings:edaWarnings, EDADataError: edaDataError, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: mergeNetNames(netlist.NetNames, edaData), ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
 }
 
 
