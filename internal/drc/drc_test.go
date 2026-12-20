@@ -902,3 +902,27 @@ func TestMinimumPadMaskExpansionAccountsForOpeningOffset(t *testing.T) {
 	expansion,ok:=minimumPadMaskExpansion(copper,mask,copperSymbols,maskSymbols)
 	if !ok || expansion<=0.18 || expansion>=0.21 { t.Fatalf("expected offset-aware expansion near 0.19 mm, got %.4f (ok=%v)",expansion,ok) }
 }
+
+func TestDrillSlotClearanceChecksStraightSlotAgainstCopperTrack(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"npth",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,DrillType:"nonplated",X1:ptr(1),Y1:ptr(5),X2:ptr(3),Y2:ptr(5)},
+	}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row,Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.2,H:0.2}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(2),Y1:ptr(5.25),X2:ptr(4),Y2:ptr(5.25)},
+	}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper}},Rules{Name:"test",MinDrillToCopperClearanceMM:0.1})
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-DRILL-TO-COPPER-CLEARANCE" && f.Layer=="top" { if f.ActualMM>0.001 { t.Fatalf("expected slot/track overlap, got %+v",f) }; return } }
+	t.Fatalf("expected straight slot-to-copper finding: %+v",report.Findings)
+}
+
+func TestDrillSlotClearanceWarnsForUnknownSlotToolType(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"npth",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{Kind:"line",Symbol:1,DrillType:"",X1:ptr(1),Y1:ptr(5),X2:ptr(3),Y2:ptr(5)},
+	}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row}
+	findings:=drillSlotClearanceFindings(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper}},Rules{MinDrillToCopperClearanceMM:0.1})
+	for _,f:=range findings { if f.Rule=="PCB-DRILL-SLOT-TYPE-UNSUPPORTED" { return } }
+	t.Fatalf("expected unknown slot tool type warning: %+v",findings)
+}
