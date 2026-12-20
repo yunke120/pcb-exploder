@@ -2,6 +2,7 @@ package drc
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"pcb-exploder/internal/odb"
@@ -43,5 +44,6 @@ func negativePlaneCopperLayers(design *odb.OdbDesign) []drillCopperLayer {
 		layer:=&design.Layers[i]
 		if isCopperMatrixType(layer.Type) && layer.Row!=nil { out=append(out,drillCopperLayer{layer:layer,row:*layer.Row}) }
 	}
+	sort.Slice(out,func(i,j int)bool{return out[i].row<out[j].row})
 	return out
 }
