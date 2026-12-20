@@ -69,7 +69,11 @@ func AssignNegativeCopperNets(layer *OdbLayer,data *EDAData) []string {
 			if componentMatched { matches=append(matches,ci) }
 		}
 		if len(matches)!=1 {
-			if len(matches)>1 { warnings=append(warnings,fmt.Sprintf("negative layer %s PLN FID L feature %d matches multiple copper components; assignment rejected",layer.Name,sourceIndex)) }
+			if len(matches)>1 {
+				warnings=append(warnings,fmt.Sprintf("negative layer %s PLN FID L feature %d matches multiple copper components; assignment rejected",layer.Name,sourceIndex))
+			} else {
+				warnings=append(warnings,fmt.Sprintf("negative layer %s PLN FID L feature %d does not match any reconstructed copper component; assignment skipped",layer.Name,sourceIndex))
+			}
 			continue
 		}
 		component:=&layer.CopperComponents[matches[0]]
