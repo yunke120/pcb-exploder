@@ -356,7 +356,7 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 			typ = strings.ReplaceAll(strings.ReplaceAll(typ,"_",""),"-","")
 			if typ=="pth" { typ="plated" }
 			if typ != "plated" && typ != "via" { continue }
-			if (hole.Kind=="line" || hole.Kind=="arc") && typ=="plated" {
+			if (hole.Kind=="line" || hole.Kind=="arc") && (typ=="plated" || typ=="via") {
 				pads,holeNetNames:=buildSlotViaRefs(drill,hole,lo,hi,copper,byName,edaData)
 				seenLayers:=map[string]bool{}
 				seenNames:=map[string]bool{}
