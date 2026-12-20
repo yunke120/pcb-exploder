@@ -124,7 +124,7 @@ func viaCurrentFindings(design *odb.OdbDesign, rules Rules) []Finding {
 			ID: fmt.Sprintf("DRC-VIA-CURRENT-COUNT-%s", net),
 			Severity: "error", Rule: "PCB-MIN-VIA-COUNT-FOR-CURRENT",
 			Layer: link.DrillLayer, NetA: net, NetClassA: className,
-			X: link.X, Y: link.Y, ActualMM: float64(actual), RequiredMM: float64(required),
+			X: link.X, Y: link.Y, ActualCount: actual, RequiredCount: required,
 			Message: fmt.Sprintf("网络 %s 设计电流 %.3f A；企业标定单 Via 连续载流能力 %.3f A，降额系数 %.3f 后为 %.3f A/Via；已确认镀铜圆形通孔 %d 个，按数量估算至少需要 %d 个。该检查不证明并联 Via 均流或满足温升要求",
 				net, classRule.DesignCurrentA, classRule.ViaCurrentCapacityA, factor, allowance, actual, required),
 		})
