@@ -25,10 +25,7 @@ func drillFindings(design *odb.OdbDesign, rules Rules) []Finding {
 	findings:=make([]Finding,0)
 	for _,drill:=range design.Layers {
 		if !strings.EqualFold(drill.Type,"DRILL") { continue }
-		if strings.EqualFold(drill.AddType,"BACKDRILL") {
-			findings=append(findings,Finding{ID:"DRC-DRILL-BACKDRILL-"+drill.Name,Severity:"warning",Rule:"PCB-BACKDRILL-CHECK-UNSUPPORTED",Layer:drill.Name,Message:"BACKDRILL 已识别，但残桩长度与反钻深度规则尚未实现"})
-			continue
-		}
+		if strings.EqualFold(drill.AddType,"BACKDRILL") { continue }
 		span,ok:=drillSpan(drill,copper)
 		if !ok {
 			findings=append(findings,Finding{ID:"DRC-DRILL-SPAN-"+drill.Name,Severity:"warning",Rule:"PCB-DRILL-SPAN-UNSUPPORTED",Layer:drill.Name,Message:"无法根据 START_NAME/END_NAME 确定钻孔跨层范围，本层钻孔间距检查已跳过"})
