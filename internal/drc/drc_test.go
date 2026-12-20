@@ -1225,5 +1225,5 @@ func TestRunWarnsForMissingCreepageMatrixPairs(t *testing.T) {
 	for _,f:=range report.Findings {
 		if f.Rule=="PCB-HV-CREEPAGE-PAIR-RULE-MISSING" { missing++ }
 	}
-	if missing!=2 { t.Fatalf("expected two uncovered HV class pairs, got %d findings: %+v",missing,report.Findings) }
+	if missing!=4 { t.Fatalf("expected four uncovered HV class pairs including same-class pairs, got %d findings: %+v",missing,report.Findings) }
 }
