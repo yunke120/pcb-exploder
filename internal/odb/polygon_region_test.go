@@ -133,3 +133,19 @@ func TestAssignPositiveCopperNetsDetectsMergedDifferentNets(t *testing.T) {
 	AssignPositiveCopperNets(&layer)
 	if !layer.CopperComponents[0].NetConflict || len(layer.CopperComponents[0].NetNames)!=2 { t.Fatalf("merged component must preserve both net owners as a conflict: %+v",layer.CopperComponents[0]) }
 }
+
+
+func TestReconstructPositiveLayerSubtractsRoundThermalReliefSectors(t *testing.T) {
+	sym,ok:=parseThermalSymbol("thr60x40x45x4x10")
+	if !ok { t.Fatal("round thermal symbol should parse") }
+	layer:=OdbLayer{Polarity:"POSITIVE",Symbols:map[int]OdbSymbol{1:sym},Features:[]OdbFeature{
+		{Kind:"surface",Polarity:"P",Contours:[]OdbContour{squareContour(0,0,10,10,"I")}},
+		{Kind:"pad",Symbol:1,Polarity:"N",X:regionFloat(5),Y:regionFloat(5)},
+	}}
+	region,err:=ReconstructCopperRegion(layer,nil)
+	if err!=nil { t.Fatal(err) }
+	// The first gap sector is centered at 45 degrees; a point at 0 degrees
+	// remains copper, demonstrating that the symbol is not treated as a disk.
+	if regionContains(t,region.Contours,5+0.45,5+0.45) { t.Fatal("N-polarity thermal sector must remove copper at its configured angle") }
+	if !regionContains(t,region.Contours,5+0.635,5) { t.Fatal("copper outside the thermal gap sectors should remain") }
+}
