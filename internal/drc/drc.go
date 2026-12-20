@@ -318,7 +318,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 							finding.Message+="；未识别为外层铜，未执行板面爬电路径估算"
 						}
 						report.Findings=append(report.Findings,finding)
-					}}
+					}
 				}
 			}
 		}
