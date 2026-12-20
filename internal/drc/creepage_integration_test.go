@@ -2,6 +2,7 @@ package drc
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"pcb-exploder/internal/odb"
