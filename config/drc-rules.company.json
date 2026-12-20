@@ -52,6 +52,21 @@
       "SWITCH_NODE": 0
     }
   },
+  "creepageMatrix": {
+    "HIGH_VOLTAGE": {
+      "HIGH_VOLTAGE": 0,
+      "SWITCH_NODE": 0,
+      "POWER_RETURN": 0
+    },
+    "SWITCH_NODE": {
+      "HIGH_VOLTAGE": 0,
+      "POWER_RETURN": 0
+    },
+    "POWER_RETURN": {
+      "HIGH_VOLTAGE": 0,
+      "SWITCH_NODE": 0
+    }
+  },
   "minCopperToBoardEdgeMm": 0,
   "minAnnularRingMm": 0,
   "minDrillToCopperClearanceMm": 0,
