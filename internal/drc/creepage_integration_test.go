@@ -81,3 +81,31 @@ func TestRunRoutesCreepageLowerBoundAroundMilledSlot(t *testing.T) {
 	}
 	t.Fatalf("expected a surface-path lower-bound warning around the slot: %+v",report.Findings)
 }
+
+func TestReconstructedCopperCreepageOnlyAppliesToOuterLayers(t *testing.T) {
+	components:=[]odb.OdbCopperComponent{
+		{Index:0,NetName:"HV",Contours:[]odb.OdbContour{{Type:"I",Points:[][]float64{{0,0},{1,0},{1,1},{0,1}}}}},
+		{Index:1,NetName:"RETURN",Contours:[]odb.OdbContour{{Type:"I",Points:[][]float64{{1.2,0},{2.2,0},{2.2,1},{1.2,1}}}}},
+	}
+	profile:=[]odb.OdbContour{{Type:"I",Points:[][]float64{{-1,-1},{3,-1},{3,2},{-1,2}}}}
+	rules:=Rules{Name:"test",NetClassAssignments:map[string]string{"HV":"high","RETURN":"return"},NetClasses:map[string]NetClassRule{"high":{MinCreepageMM:0.3}}}
+	run:=func(kind string) Report {
+		layer:=odb.OdbLayer{Name:"COPPER",Meta:odb.LayerMeta{Kind:kind},Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:components}
+		return Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:profile},rules)
+	}
+	outer:=run("topCopper")
+	found:=false
+	for _,f:=range outer.Findings {
+		if f.Rule=="PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND" {
+			found=true
+			if math.Abs(f.ActualMM-0.2)>1e-6 || math.Abs(f.PathLengthMM-0.2)>1e-6 {
+				t.Fatalf("unexpected reconstructed-plane creepage values: %+v",f)
+			}
+		}
+	}
+	if !found { t.Fatalf("expected outer reconstructed plane creepage warning, got %+v",outer.Findings) }
+	inner:=run("innerCopper")
+	for _,f:=range inner.Findings {
+		if strings.HasPrefix(f.Rule,"PCB-CREEPAGE-") { t.Fatalf("inner copper must not be treated as an exposed creepage surface: %+v",f) }
+	}
+}
