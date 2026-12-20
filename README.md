@@ -244,3 +244,6 @@ W = A / tCu
 
  
 对于明确标记为 PLATED/VIA 的圆形钻孔，若其跨越至少两个铜层但没有形成至少两个铜层连接引用，DRC 会报告 `PCB-VIA-CONNECTIVITY-INCOMPLETE`，避免因 Via 匹配失败而静默漏掉跨层连接检查。
+
+ 
+IPC-2221 载流线宽规则支持网络类别内的 `layerCopperThicknessUm` 覆盖表，可为不同铜层配置不同铜厚；未配置的层回退到类别默认铜厚。
