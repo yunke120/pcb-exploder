@@ -25,7 +25,6 @@ func shortestBoardSurfacePath(start,end [2]float64, profile []odb.OdbContour) (f
 	if len(profile)==0 || !pointOnBoardMaterial(start,profile) || !pointOnBoardMaterial(end,profile) { return 0,nil,false }
 	nodes:=[][2]float64{start,end}
 	for _,c:=range profile {
-		if !strings.EqualFold(c.Type,"H") { continue }
 		for _,raw:=range c.Points {
 			if len(raw)>=2 && finitePoint([2]float64{raw[0],raw[1]}) { nodes=append(nodes,[2]float64{raw[0],raw[1]}) }
 		}
@@ -60,12 +59,17 @@ func pointOnBoardMaterial(p [2]float64, profile []odb.OdbContour) bool {
 	for _,c:=range profile {
 		ring:=contourPoints(c)
 		if len(ring)<3 { continue }
+		if pointOnRingBoundary(p,ring) { continue } // the physical profile edge is traversable
 		if pointInRingStrict(p,ring) {
 			if strings.EqualFold(c.Type,"H") { return false }
 			if strings.EqualFold(c.Type,"I") { inside=true }
 		}
 	}
 	return inside
+}
+func pointOnRingBoundary(p [2]float64, ring [][2]float64) bool {
+	for i,a:=range ring { if pointOnSegment(p,a,ring[(i+1)%len(ring)]) { return true } }
+	return false
 }
 
 func surfaceSegmentVisible(a,b [2]float64, profile []odb.OdbContour) bool {
