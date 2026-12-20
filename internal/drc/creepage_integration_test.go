@@ -45,3 +45,35 @@ func TestRunUsesBoardSurfacePathForCreepageLowerBound(t *testing.T) {
 	}
 	if !found { t.Fatalf("expected surface creepage lower-bound warning, got %+v",report.Findings) }
 }
+
+func TestRunRoutesCreepageLowerBoundAroundMilledSlot(t *testing.T) {
+	nets:=[]odb.Net{
+		{ID:1,Name:"HV",Explicit:true,PrimitiveIdxs:[]int{0}},
+		{ID:2,Name:"RETURN",Explicit:true,PrimitiveIdxs:[]int{1}},
+	}
+	layer:=odb.OdbLayer{
+		Name:"TOP",Meta:odb.LayerMeta{Kind:"topCopper"},
+		Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.1,H:0.1}},
+		Features:[]odb.OdbFeature{
+			{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0.49),Y1:ptr(0),X2:ptr(0.51),Y2:ptr(0)},
+			{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0.49),Y1:ptr(1),X2:ptr(0.51),Y2:ptr(1)},
+		},
+		Nets:&nets,
+	}
+	profile:=[]odb.OdbContour{
+		{Type:"I",Points:[][]float64{{0,-1},{1,-1},{1,2},{0,2}}},
+		{Type:"H",Points:[][]float64{{0.4,0.1},{0.6,0.1},{0.6,0.9},{0.4,0.9}}},
+	}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:profile},Rules{
+		Name:"test",NetClassAssignments:map[string]string{"HV":"high","RETURN":"return"},
+		NetClasses:map[string]NetClassRule{"high":{MinCreepageMM:1.1}},
+	})
+	for _,f:=range report.Findings {
+		if f.Rule=="PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND" {
+			want:=0.8+2*math.Hypot(0.09,0.05)
+			if math.Abs(f.ActualMM-want)>1e-5 { t.Fatalf("expected slot detour %.6f mm, got %.6f",want,f.ActualMM) }
+			return
+		}
+	}
+	t.Fatalf("expected a surface-path lower-bound warning around the slot: %+v",report.Findings)
+}
