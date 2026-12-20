@@ -38,9 +38,10 @@ func TestRunUsesBoardSurfacePathForCreepageLowerBound(t *testing.T) {
 	})
 	found:=false
 	for _,f:=range report.Findings {
-		if f.Rule=="PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND" {
+		if f.Rule=="PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND" {
 			found=true
-			if math.Abs(f.ActualMM-0.2)>1e-6 { t.Fatalf("expected surface path lower bound 0.2 mm, got %.6f",f.ActualMM) }
+			if math.Abs(f.ActualMM-0.2)>1e-6 { t.Fatalf("expected Euclidean lower bound 0.2 mm, got %.6f",f.ActualMM) }
+			if math.Abs(f.PathLengthMM-0.2)>1e-6 { t.Fatalf("expected 2D path estimate 0.2 mm, got %.6f",f.PathLengthMM) }
 		}
 	}
 	if !found { t.Fatalf("expected surface creepage lower-bound warning, got %+v",report.Findings) }
@@ -69,9 +70,10 @@ func TestRunRoutesCreepageLowerBoundAroundMilledSlot(t *testing.T) {
 		NetClasses:map[string]NetClassRule{"high":{MinCreepageMM:1.1}},
 	})
 	for _,f:=range report.Findings {
-		if f.Rule=="PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND" {
+		if f.Rule=="PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND" {
 			want:=0.8+2*math.Hypot(0.09,0.05)
-			if math.Abs(f.ActualMM-want)>1e-5 { t.Fatalf("expected slot detour %.6f mm, got %.6f",want,f.ActualMM) }
+			if math.Abs(f.ActualMM-0.9)>1e-5 { t.Fatalf("expected Euclidean lower bound 0.9 mm, got %.6f",f.ActualMM) }
+			if math.Abs(f.PathLengthMM-want)>1e-5 { t.Fatalf("expected slot detour estimate %.6f mm, got %.6f",want,f.PathLengthMM) }
 			if len(f.Path)<3 { t.Fatalf("expected route coordinates around slot, got %v",f.Path) }
 			return
 		}
