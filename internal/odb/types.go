@@ -30,7 +30,7 @@ type OdbSymbol struct {
 	Inner *float64 `json:"inner,omitempty"`
 	Rot   *float64 `json:"rot,omitempty"`
 	// Thermal-symbol parameters are retained internally until the relief outline
-	// reconstruction is implemented; dimensions are converted from ODB++ mil to mm.
+	// reconstruction is implemented; dimensions are converted using the features-file UNITS directive or an explicit I/M suffix.
 	ThermalStyle string  `json:"-"`
 	ThermalAngle float64 `json:"-"`
 	ThermalSpokes int    `json:"-"`
