@@ -37,6 +37,9 @@ type OdbSymbol struct {
 	ThermalGap float64   `json:"-"`
 	ThermalAirGap float64 `json:"-"`
 	ThermalLineWidth float64 `json:"-"`
+	ThermalCornerRadius float64 `json:"-"`
+	ThermalCorners string `json:"-"`
+	ThermalCornerStyle string `json:"-"`
 }
 
 // OdbContour 表示 Surface 中一个独立的岛或孔轮廓，坐标单位为 mm。
