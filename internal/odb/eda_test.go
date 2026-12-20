@@ -84,6 +84,7 @@ func TestBuildViaConnectivityIncludesEDAFeatureHoleNetNames(t *testing.T) {
 	eda:=&EDAData{Nets:[]EDANet{{Index:0,Name:"GND",Subnets:[]EDASubnet{{Features:[]EDAFeatureRef{{Type:"H",LayerName:"drill",FeatureIndex:0}}}}}}}
 	links,shorts:=buildViaConnectivity(layers,[]MatrixLayer{{Row:1,Name:"top"},{Row:2,Name:"bottom"}},eda)
 	if len(links)!=1 { t.Fatalf("expected one via link, got %+v",links) }
+	if len(links[0].HoleNetNames)!=1 || links[0].HoleNetNames[0]!="GND" { t.Fatalf("expected FID H net label in via link: %+v",links[0]) }
 	if len(shorts)!=1 || len(shorts[0].NetNames)!=2 || shorts[0].NetNames[0]!="GND" || shorts[0].NetNames[1]!="VIN" {
 		t.Fatalf("EDA FID H net must be compared with layer pad nets: %+v",shorts)
 	}
