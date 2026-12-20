@@ -206,7 +206,7 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			edaData.Warnings=append(edaData.Warnings,mappingWarnings...)
 		}
 	}
-	viaLinks, shortCircuits := buildViaConnectivity(layers, matrixCopper)
+	viaLinks, shortCircuits := buildViaConnectivity(layers, matrixCopper, edaData)
 	return &OdbDesign{Layers: layers, EDAData: edaData, EDADataError: edaDataError, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
 }
 
@@ -243,7 +243,7 @@ func parseDrillTools(text string) map[int]string {
 
 // buildViaConnectivity only accepts explicitly plated or VIA drill features.
 // Drill span comes from matrix START_NAME/END_NAME; empty span means outermost copper layers.
-func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer) ([]ViaConnection, []ShortCircuit) {
+func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAData) ([]ViaConnection, []ShortCircuit) {
 	byName := make(map[string]*OdbLayer)
 	for i := range layers { byName[strings.ToLower(layers[i].Name)] = &layers[i] }
 	rows := make(map[string]int)
@@ -288,15 +288,19 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer) ([]ViaConnect
 					seenLayers[strings.ToLower(cl.Name)] = true
 				}
 			}
-			if len(seenLayers) < 2 { continue }
-			links = append(links, ViaConnection{DrillLayer: drill.Name, DrillType: typ, X: *hole.X, Y: *hole.Y, StartLayer: start, EndLayer: end, Pads: pads})
 			seenNames := make(map[string]bool)
 			names := make([]string, 0)
+			if edaData!=nil && hole.SourceIndex>=0 {
+				for _,assignment:=range edaData.FeatureAssignments(drill.Name,"H")[hole.SourceIndex] {
+					if assignment.NetName!="" && !seenNames[assignment.NetName] { seenNames[assignment.NetName]=true; names=append(names,assignment.NetName) }
+				}
+			}
 			for _, pad := range pads {
 				candidates := pad.NetNames
 				if len(candidates) == 0 && pad.NetName != "" { candidates = []string{pad.NetName} }
 				for _, name := range candidates { if name != "" && !seenNames[name] { seenNames[name] = true; names = append(names, name) } }
 			}
+			if len(seenLayers)>=2 { links=append(links,ViaConnection{DrillLayer:drill.Name,DrillType:typ,X:*hole.X,Y:*hole.Y,StartLayer:start,EndLayer:end,Pads:pads}) }
 			if len(names) > 1 { shorts = append(shorts, ShortCircuit{DrillLayer: drill.Name, X: *hole.X, Y: *hole.Y, NetNames: names, Pads: pads}) }
 		}
 	}
