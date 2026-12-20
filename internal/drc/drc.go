@@ -296,10 +296,18 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 								surfaceDistance,_,pathOK:=shortestBoardSurfacePath(start,end,design.ProfileContours)
 								if pathOK && surfaceDistance+1e-9<creepageRequired {
 									report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:fmt.Sprintf("板框/槽孔约束下的表面路径下界 %.4f mm 低于配置爬电距离 %.4f mm；尚未计入其他铜障碍、阻焊/涂覆及材料条件，不能据此判定绝缘合格",surfaceDistance,creepageRequired),X:x,Y:y,ActualMM:surfaceDistance,RequiredMM:creepageRequired})
+								} else if !pathOK && d+1e-9<creepageRequired {
+									report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-UNAVAILABLE",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:"异网铜直线距离已低于配置爬电要求，但无法建立板面路径；该项未判定通过",X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
 								}
 							} else if d+1e-9<creepageRequired {
 								report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-UNAVAILABLE",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:"异网铜直线距离已低于配置爬电要求，但无法提取可靠的铜边界路径端点；该项未判定通过",X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
 							}
+						} else if d+1e-9<creepageRequired {
+							// Preserve the universal straight-line lower-bound warning
+							// when no qualified outer-surface geometry is available.
+							reason:="未识别为外层铜，未执行板面爬电路径判定"
+							if !boardProfileReady { reason="缺少完整板框，未执行板面爬电路径判定" }
+							report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:fmt.Sprintf("异网铜间二维直线距离下界 %.4f mm 低于配置爬电距离 %.4f mm；%s，不能判定绝缘合格",d,creepageRequired,reason),X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
 						}
 					}
 				}
