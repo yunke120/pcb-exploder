@@ -125,3 +125,22 @@ func TestBuildViaConnectivityDoesNotTieNegativePlaneAcrossAntipadGap(t *testing.
 	links,shorts:=buildViaConnectivity(layers,[]MatrixLayer{{Row:1,Name:"top"},{Row:2,Name:"plane"},{Row:3,Name:"bottom"}},nil)
 	if len(links)!=1 || len(links[0].Pads)!=2 || len(shorts)!=0 { t.Fatalf("antipad gap must not be treated as an electrical via tie: links=%+v shorts=%+v",links,shorts) }
 }
+
+func TestMergeNetNamesIncludesEDANetsAndDeduplicatesCaseInsensitively(t *testing.T) {
+	data := &EDAData{Nets: []EDANet{
+		{Name: "PWR"},
+		{Name: "GND"},
+		{Name: "pwr"},
+		{Name: "SENSE"},
+	}}
+	got := mergeNetNames([]string{"PWR", "VIN"}, data)
+	want := []string{"PWR", "VIN", "GND", "SENSE"}
+	if len(got) != len(want) {
+		t.Fatalf("unexpected merged net names: got %v want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("unexpected merged net names: got %v want %v", got, want)
+		}
+	}
+}
