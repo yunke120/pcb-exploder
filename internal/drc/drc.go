@@ -49,6 +49,7 @@ type NetClassRule struct {
 	MinBoardEdgeClearanceMM float64 `json:"minBoardEdgeClearanceMm,omitempty"`
 	MinSolderMaskExpansionMM float64 `json:"minSolderMaskExpansionMm,omitempty"`
 	CurrentSizingModel string `json:"currentSizingModel,omitempty"`
+	LayerCopperThicknessUM map[string]float64 `json:"layerCopperThicknessUm,omitempty"`
 }
 
 func DefaultRules() Rules {
@@ -214,7 +215,11 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 					report.Findings=append(report.Findings,Finding{ID:"DRC-IPC2221-LAYER-KIND-"+layer.Name,Severity:"warning",Rule:"PCB-CURRENT-SIZING-LAYER-UNKNOWN",Layer:layer.Name,Message:"IPC-2221 载流模型无法识别该层是外层还是内层，未推导载流线宽"})
 					unknownSizingLayerWarned=true
 				} else if knownLayer && !outOfRangeSizingWarned[className] {
-					derived,ok:=ipc2221MinimumTrackWidth(classRule.DesignCurrentA,classRule.CopperThicknessUM,classRule.MaxTempRiseC,external)
+					thickness:=classRule.CopperThicknessUM
+	for layerName,value:=range classRule.LayerCopperThicknessUM {
+		if strings.EqualFold(strings.TrimSpace(layerName),strings.TrimSpace(layer.Name)) && value>0 { thickness=value; break }
+	}
+	derived,ok:=ipc2221MinimumTrackWidth(classRule.DesignCurrentA,thickness,classRule.MaxTempRiseC,external)
 					maxCurrent:=17.5
 					if external { maxCurrent=35 }
 					if ok && (classRule.DesignCurrentA>maxCurrent || classRule.MaxTempRiseC>100 || derived>10) {
