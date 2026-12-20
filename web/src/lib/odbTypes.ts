@@ -25,6 +25,15 @@ export interface OdbContour {
   points: number[][] // [x,y] mm; nested contours use even-odd fill
 }
 
+export interface OdbCopperComponent {
+  index: number
+  contours: OdbContour[]
+  netName?: string
+  netNames?: string[]
+  netConflict?: boolean
+  netAssignmentSource?: string
+}
+
 export interface OdbFeature {
   kind: OdbFeatKind
   symbol: number
@@ -66,6 +75,7 @@ export interface OdbLayer {
   /** 铜层重建出的网络（含真实网名）；非铜层省略 */
   nets?: Net[]
   copperContours?: OdbContour[]
+  copperComponents?: OdbCopperComponent[]
   copperGeometryReconstructed?: boolean
   copperGeometryApproximate?: boolean
   copperGeometryError?: string
