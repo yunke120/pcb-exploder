@@ -73,14 +73,14 @@ func negativeLayerBoardEdgeFindings(layer *odb.OdbLayer, profile []odb.OdbContou
 		}
 		if len(contours)==0 { continue }
 		if outside {
-			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-COPPER-OUTSIDE-BOARD-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-COPPER-OUTSIDE-BOARD",Layer:layer.Name,NetA:component.NetName,NetClassA:netClassName(component.NetName,rules),Message:"重建后的负极性铜区位于板框外或落入板框开槽区域"})
+			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-COPPER-OUTSIDE-BOARD-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-COPPER-OUTSIDE-BOARD",Layer:layer.Name,NetA:component.NetName,NetClassA:netClassName(component.NetName,rules),Message:"重建后的铜区位于板框外或落入板框开槽区域"})
 			continue
 		}
 		required:=boardEdgeRequirement(component.NetName,rules)
 		if required<=0 { continue }
 		d,x,y:=contourSetBoundaryDistance(contours,profileGeometry)
 		if d+1e-9<required {
-			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-BOARD-EDGE-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-MIN-COPPER-TO-BOARD-EDGE",Layer:layer.Name,NetA:component.NetName,NetClassA:netClassName(component.NetName,rules),Message:fmt.Sprintf("负极性铜区到板边/开槽间距 %.4f mm 小于规则要求 %.4f mm",d,required),X:x,Y:y,ActualMM:d,RequiredMM:required})
+			findings=append(findings,Finding{ID:fmt.Sprintf("DRC-BOARD-EDGE-%s-C%d",layer.Name,component.Index),Severity:"error",Rule:"PCB-MIN-COPPER-TO-BOARD-EDGE",Layer:layer.Name,NetA:component.NetName,NetClassA:netClassName(component.NetName,rules),Message:fmt.Sprintf("重建铜区到板边/开槽间距 %.4f mm 小于规则要求 %.4f mm",d,required),X:x,Y:y,ActualMM:d,RequiredMM:required})
 		}
 	}
 	return findings
