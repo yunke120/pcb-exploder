@@ -10,7 +10,7 @@ import (
 func negativeLayerNetCoverage(layer *odb.OdbLayer)(int,int) {
 	if layer==nil { return 0,0 }
 	assigned:=0
-	for _,component:=range layer.CopperComponents { if component.NetName!="" { assigned++ } }
+	for _,component:=range layer.CopperComponents { if component.NetName!="" || component.NetConflict { assigned++ } }
 	return assigned,len(layer.CopperComponents)
 }
 
