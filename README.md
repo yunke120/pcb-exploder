@@ -285,6 +285,8 @@ IPC-2221 载流线宽规则支持网络类别内的 `layerCopperThicknessUm` 覆
 网络类别可配置：
 
 - `viaCurrentCapacityA`：单个已验证镀铜通孔在指定企业工艺/板厚/孔径/孔铜厚度/温升条件下允许的连续载流能力，单位 A。
+- `viaCurrentQualification`：企业温升试验/热仿真/工艺资格记录编号；必须填写，便于追溯容量依据。
+- `viaCurrentMinDrillDiameterMm` / `viaCurrentMaxDrillDiameterMm`：该资格覆盖的成品钻孔直径范围；只有孔径在范围内的圆形镀铜通孔才计入数量。
 - `viaCurrentDeratingFactor`：额外降额系数，范围 `(0, 1]`；省略或设为 0 时按 1.0 处理。实际建议由企业结合温升测试、热仿真和电流分配裕量标定。
 - `designCurrentA`：该网络类别的设计电流。系统按 `ceil(designCurrentA / (viaCurrentCapacityA × viaCurrentDeratingFactor))` 估算所需并联通孔数量，并与 ODB++ Via 连接图中已确认的镀铜圆形通孔数量比较。
 
