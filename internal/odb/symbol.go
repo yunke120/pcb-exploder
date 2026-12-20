@@ -82,6 +82,12 @@ func parseSymbol(def string) OdbSymbol {
 		return sym
 	}
 
+	// Standard ODB++ thermal symbols. Do not collapse these into a round/rect
+	// approximation: the spoke gaps determine the actual electrical copper shape.
+	if thermal, ok := parseThermalSymbol(s); ok {
+		return withRot(thermal)
+	}
+
 	// rectWxHxrR / rectWxH
 	if m := reRect.FindStringSubmatch(s); m != nil {
 		r := 0.0
@@ -132,4 +138,46 @@ func parseSymbol(def string) OdbSymbol {
 		d = pf(m) * milToMm
 	}
 	return withRot(OdbSymbol{Kind: "unknown", W: d, H: d, D: f64(d)})
+}
+
+
+// parseThermalSymbol decodes standard ODB++ thermal symbol parameters.
+// ODB++ dimensions are expressed in mil; angles and spoke counts are unitless.
+func parseThermalSymbol(name string) (OdbSymbol, bool) {
+	lower := strings.ToLower(name)
+	prefixes := []string{"oblong_ths", "rc_ths", "rc_tho", "sr_ths", "s_ths", "s_tho", "s_thr", "o_ths", "thr", "ths"}
+	prefix := ""
+	for _, candidate := range prefixes {
+		if strings.HasPrefix(lower, candidate) { prefix = candidate; break }
+	}
+	if prefix == "" { return OdbSymbol{}, false }
+	parts := strings.Split(strings.TrimPrefix(lower, prefix), "x")
+	if len(parts) < 5 { return OdbSymbol{}, false }
+	values := make([]float64, len(parts))
+	for i, part := range parts {
+		v, ok := jsParseFloat(part)
+		if !ok || math.IsNaN(v) || math.IsInf(v, 0) { return OdbSymbol{}, false }
+		values[i] = v
+	}
+	width, height := values[0]*milToMm, values[0]*milToMm
+	idx := 1
+	if prefix == "rc_ths" || prefix == "rc_tho" || prefix == "o_ths" || prefix == "oblong_ths" {
+		height = values[1]*milToMm
+		idx = 2
+	}
+	if width <= 0 || height <= 0 || values[idx+1] < 1 || values[idx+1] > 16 || math.Trunc(values[idx+1]) != values[idx+1] { return OdbSymbol{}, false }
+	spokes := int(values[idx+1])
+	gap := values[idx+2]*milToMm
+	if gap <= 0 { return OdbSymbol{}, false }
+	sym := OdbSymbol{Kind:"thermal",W:width,H:height,ThermalStyle:prefix,ThermalAngle:values[idx],ThermalSpokes:spokes,ThermalGap:gap}
+	if prefix == "thr" || prefix == "ths" || prefix == "s_ths" || prefix == "s_tho" || prefix == "s_thr" || prefix == "sr_ths" {
+		sym.Inner = f64(values[1]*milToMm)
+	}
+	if prefix == "rc_ths" || prefix == "rc_tho" {
+		if len(values) > idx+3 { sym.ThermalAirGap = values[idx+3]*milToMm }
+	}
+	if prefix == "o_ths" || prefix == "oblong_ths" {
+		if len(values) > idx+3 { sym.ThermalLineWidth = values[idx+3]*milToMm }
+	}
+	return sym, true
 }
