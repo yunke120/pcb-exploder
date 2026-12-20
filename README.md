@@ -289,7 +289,7 @@ IPC-2221 载流线宽规则支持网络类别内的 `layerCopperThicknessUm` 覆
 - `viaCurrentMinDrillDiameterMm` / `viaCurrentMaxDrillDiameterMm`：该资格覆盖的成品钻孔直径范围；只有孔径在范围内的圆形镀铜 Via 才计入数量。
 - `viaCurrentStartLayer` / `viaCurrentEndLayer`：该资格覆盖的铜层跨度；ODB++ Via 起止层必须与配置相同（允许反向），避免把不同板厚/盲埋孔跨度混用同一载流容量。
 - `viaCurrentDeratingFactor`：额外降额系数，范围 `(0, 1]`；省略或设为 0 时按 1.0 处理。实际建议由企业结合温升测试、热仿真和电流分配裕量标定。
-- `designCurrentA`：该网络类别的设计电流。系统按 `ceil(designCurrentA / (viaCurrentCapacityA × viaCurrentDeratingFactor))` 估算所需并联通孔数量，并与 ODB++ Via 连接图中已确认的镀铜圆形通孔数量比较。
+- `designCurrentA`：该网络类别的设计电流。系统按 `ceil(designCurrentA / (viaCurrentCapacityA × viaCurrentDeratingFactor))` 估算所需并联 Via 数量，并与 ODB++ Via 连接图中已确认的镀铜圆形Via 数量比较。
 
 该检查只统计至少连接两个铜层、且能与钻孔层中镀铜圆形 pad hole 几何匹配的 Via。网名缺失/冲突、钻孔几何未匹配时会输出覆盖警告，不会把未知 Via 计入可用数量。镀铜槽孔、盲埋孔特殊结构、不同孔径/板厚混合并联、过孔间电流分配、热耦合和焊盘/铜平面扩散效应仍需单独评估。
 
