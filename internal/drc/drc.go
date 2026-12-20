@@ -361,10 +361,11 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 			if classRule.MaxTempRiseC<=0 { missing=append(missing,"maxTempRiseC") }
 			report.Findings=append(report.Findings,Finding{ID:"DRC-IPC2221-INPUT-INCOMPLETE-"+className,Severity:"warning",Rule:"PCB-CURRENT-SIZING-INPUT-INCOMPLETE",Message:fmt.Sprintf("网络类别 %s 启用 IPC-2221，但缺少：%s",className,join(missing))})
 		}
-		if classRule.WorkingVoltageV > 0 && (classRule.MinElectricalClearanceMM <= 0 || classRule.MinCreepageMM <= 0) {
+		creepageConfigured:=classRule.MinCreepageMM>0 || creepageMatrixHasClass(className,rules.CreepageMatrix)
+		if classRule.WorkingVoltageV > 0 && (classRule.MinElectricalClearanceMM <= 0 || !creepageConfigured) {
 			missing := []string{}
 			if classRule.MinElectricalClearanceMM <= 0 { missing = append(missing, "minElectricalClearanceMm") }
-			if classRule.MinCreepageMM <= 0 { missing = append(missing, "minCreepageMm") }
+			if !creepageConfigured { missing = append(missing, "minCreepageMm or creepageMatrix") }
 			report.Findings = append(report.Findings, Finding{
 				ID: "DRC-HV-RULE-INCOMPLETE-" + className, Severity: "warning",
 				Rule: "PCB-HV-INSULATION-RULE-INCOMPLETE",
@@ -452,6 +453,13 @@ func clearanceRequirement(netA, netB string, rules Rules) float64 {
 }
 
 
+
+func creepageMatrixHasClass(className string,matrix map[string]map[string]float64) bool {
+	if className=="" { return false }
+	if row,ok:=matrix[className]; ok { for _,value:=range row { if value>0 { return true } } }
+	for other,row:=range matrix { if value:=row[className]; value>0 && other!="" { return true } }
+	return false
+}
 
 func creepageRequirement(netA,netB string,rules Rules) float64 {
 	classA,a:=netClassFor(netA,rules)
