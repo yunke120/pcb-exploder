@@ -258,3 +258,9 @@ IPC-2221 载流线宽规则支持网络类别内的 `layerCopperThicknessUm` 覆
 - round thermal 的 `thr`（圆头辐条间隙）和 `ths`（方头辐条间隙）已按外径、内径、角度、辐条数量和 gap 参数离散重建为独立环形扇区；可参与 P/N 布尔合成和一般铜间距几何计算。圆弧弦高误差目标为 0.005 mm，圆头使用圆端线段缓冲近似。
 - square/rectangular/oval 等其他热焊盘变体仍会生成明确 warning 并从几何判定中排除，不再被静默降级成圆形焊盘。
 - 当前尚未独立判定最小辐条宽度、辐条连通完整性或制造能力，也未验证所有 CAD 导出器对 thermal symbol 的极性使用方式；相关报告不能据此声称这些项目合格。
+
+
+### ODB++ UNITS 与标准符号尺寸
+- features 文件坐标现在按其 `UNITS=MM` / `UNITS=INCH` 转换；缺失指令时按 ODB++ 产品模型默认 imperial 处理。
+- 标准符号尺寸默认遵循该 features 文件单位：MM 下为 micron，INCH 下为 mil；符号定义显式后缀 `M` / `I` 分别按 micron / mil 解释。
+- 热焊盘参数解析区分圆形、方形、圆方形、矩形、椭圆和 oblong 家族，并保留圆角半径/角组合等附加参数。除已完成的 round `thr` / `ths` 外，其他热焊盘几何仍明确报告为 unsupported，不会误用圆形模型。
