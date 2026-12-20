@@ -134,17 +134,21 @@ func TestRunUsesSymmetricCreepageMatrix(t *testing.T) {
 	rules:=Rules{
 		Name:"test",
 		NetClassAssignments:map[string]string{"HV":"PRIMARY_HV","CHASSIS":"CHASSIS"},
-		NetClasses:map[string]NetClassRule{"PRIMARY_HV":{},"CHASSIS":{}},
+		NetClasses:map[string]NetClassRule{"PRIMARY_HV":{WorkingVoltageV:200,MinElectricalClearanceMM:0.5},"CHASSIS":{WorkingVoltageV:200,MinElectricalClearanceMM:0.5}},
 		CreepageMatrix:map[string]map[string]float64{"CHASSIS":{"PRIMARY_HV":0.25}},
 	}
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},rules)
+	found:=false
 	for _,f:=range report.Findings {
 		if f.Rule=="PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND" {
+			found=true
 			if math.Abs(f.RequiredMM-0.25)>1e-9 || math.Abs(f.ActualMM-0.2)>1e-6 {
 				t.Fatalf("unexpected pair-specific creepage matrix finding: %+v",f)
 			}
-			return
+		}
+		if f.Rule=="PCB-HV-INSULATION-RULE-INCOMPLETE" {
+			t.Fatalf("a configured creepage matrix should satisfy class creepage coverage: %+v",f)
 		}
 	}
-	t.Fatalf("expected pair-specific creepage matrix warning: %+v",report.Findings)
+	if !found { t.Fatalf("expected pair-specific creepage matrix warning: %+v",report.Findings) }
 }
