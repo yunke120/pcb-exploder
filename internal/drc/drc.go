@@ -291,6 +291,9 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 						// yet modelled as obstacles or qualified insulation surfaces.
 						isOuterCopper:=layer.Meta.Kind=="topCopper" || layer.Meta.Kind=="bottomCopper"
 						if isOuterCopper && boardProfileReady {
+							if d<=1e-9 {
+								report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:"异网铜几何距离为零或发生重叠，爬电距离下界为 0 mm；需检查网络冲突/短路及绝缘设计",X:x,Y:y,ActualMM:0,RequiredMM:creepageRequired})
+							} else {
 							start,end,ok:=primitiveSurfaceEndpoints(a,b)
 							if ok {
 								surfaceDistance,_,pathOK:=shortestBoardSurfacePath(start,end,design.ProfileContours)
@@ -301,6 +304,7 @@ func Run(design *odb.OdbDesign, rules Rules) Report {
 								}
 							} else if d+1e-9<creepageRequired {
 								report.Findings=append(report.Findings,Finding{ID:fmt.Sprintf("DRC-CREEPAGE-%s-%d-%d",layer.Name,a.index,b.index),Severity:"warning",Rule:"PCB-CREEPAGE-SURFACE-PATH-UNAVAILABLE",Layer:layer.Name,NetA:a.net,NetB:b.net,NetClassA:netClassName(a.net,rules),NetClassB:netClassName(b.net,rules),Message:"异网铜直线距离已低于配置爬电要求，但无法提取可靠的铜边界路径端点；该项未判定通过",X:x,Y:y,ActualMM:d,RequiredMM:creepageRequired})
+							}
 							}
 						} else if d+1e-9<creepageRequired {
 							// Preserve the universal straight-line lower-bound warning
