@@ -1013,3 +1013,10 @@ func TestDrillSlotAnnularRingIgnoresUnrelatedSameNetPadElsewhere(t *testing.T) {
 	findings:=drillSlotAnnularRingFindings(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper},EDAData:eda},Rules{MinAnnularRingMM:0.1})
 	for _,f:=range findings { if f.Rule=="PCB-MIN-ANNULAR-RING" { t.Fatalf("unrelated same-net pad must not be treated as the slot's annular pad: %+v",f) } }
 }
+
+func TestSlotAnnularPadMatcherRejectsBoundingBoxOnlyOverlap(t *testing.T) {
+	slot:=primitive{kind:"line",x1:-1,y1:0,x2:0,y2:0,r:0.1}
+	pad:=odb.OdbFeature{Kind:"pad",Symbol:1,X:ptr(0.15),Y:ptr(0.15)}
+	symbols:=map[int]odb.OdbSymbol{1:{Kind:"round",W:0.2,H:0.2}}
+	if slotPadBoundsOverlap(slot,pad,symbols) { t.Fatal("bounding-box overlap without physical slot/pad intersection must not match an annular pad") }
+}
