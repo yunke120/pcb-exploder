@@ -926,3 +926,18 @@ func TestDrillSlotClearanceWarnsForUnknownSlotToolType(t *testing.T) {
 	for _,f:=range findings { if f.Rule=="PCB-DRILL-SLOT-TYPE-UNSUPPORTED" { return } }
 	t.Fatalf("expected unknown slot tool type warning: %+v",findings)
 }
+
+func TestDrillSlotClearanceRejectsConflictingFIDHNetworks(t *testing.T) {
+	row:=1
+	drill:=odb.OdbLayer{Name:"drill",Type:"DRILL",StartName:"top",EndName:"top",Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]odb.OdbFeature{
+		{SourceIndex:0,Kind:"line",Symbol:1,DrillType:"plated",X1:ptr(1),Y1:ptr(5),X2:ptr(3),Y2:ptr(5)},
+	}}
+	copper:=odb.OdbLayer{Name:"top",Type:"SIGNAL",Row:&row}
+	eda:=&odb.EDAData{Nets:[]odb.EDANet{
+		{Index:0,Name:"GND",Subnets:[]odb.EDASubnet{{Features:[]odb.EDAFeatureRef{{Type:"H",LayerName:"drill",FeatureIndex:0}}}}},
+		{Index:1,Name:"VIN",Subnets:[]odb.EDASubnet{{Features:[]odb.EDAFeatureRef{{Type:"H",LayerName:"drill",FeatureIndex:0}}}}},
+	}}
+	findings:=drillSlotClearanceFindings(&odb.OdbDesign{Layers:[]odb.OdbLayer{drill,copper},EDAData:eda},Rules{MinDrillToCopperClearanceMM:0.2,CheckNetConflicts:true})
+	for _,f:=range findings { if f.Rule=="PCB-DRILL-NET-CONFLICT" && f.Severity=="error" { return } }
+	t.Fatalf("expected conflicting FID H slot ownership error: %+v",findings)
+}
