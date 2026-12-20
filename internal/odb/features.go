@@ -29,6 +29,27 @@ func parseLayerColor(raw string) (string, bool) {
 }
 
 // parsedFeatures 对应 odb.ts 的 ParsedFeatures。
+const micronToMm = 0.001
+
+// featureUnitScales follows ODB++ features-file UNITS. If absent, the product
+// model default is imperial; standard symbol dimensions are mils in INCH files
+// and microns in MM files unless an explicit I/M suffix overrides the unit.
+func featureUnitScales(text string) (float64,float64) {
+	coord:=inchToMm
+	for _,raw:=range strings.Split(strings.ReplaceAll(text,"\r\n","\n"),"\n") {
+		line:=strings.ToUpper(strings.TrimSpace(raw))
+		if strings.HasPrefix(line,"UNITS=") {
+			switch strings.TrimSpace(strings.TrimPrefix(line,"UNITS=")) {
+			case "MM": coord=1
+			case "INCH": coord=inchToMm
+			}
+			break
+		}
+	}
+	if coord==1 { return coord,micronToMm }
+	return coord,milToMm
+}
+
 type parsedFeatures struct {
 	symbols  map[int]OdbSymbol
 	features []OdbFeature
