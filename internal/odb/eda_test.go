@@ -88,3 +88,39 @@ func TestBuildViaConnectivityIncludesEDAFeatureHoleNetNames(t *testing.T) {
 		t.Fatalf("EDA FID H net must be compared with layer pad nets: %+v",shorts)
 	}
 }
+
+func TestBuildViaConnectivityIncludesTouchingNegativePlaneCopperComponent(t *testing.T) {
+	topNets:=[]Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}
+	bottomNets:=[]Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}
+	rowTop,rowPlane,rowBottom:=1,2,3
+	layers:=[]OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop,Nets:&topNets,Features:[]OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+		{Name:"plane",Type:"POWER_GROUND",Row:&rowPlane,Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]OdbCopperComponent{{Index:0,NetName:"HV_BUS",NetNames:[]string{"HV_BUS"},Contours:[]OdbContour{
+			{Type:"I",Points:[][]float64{{0,0},{10,0},{10,10},{0,10},{0,0}}},
+			{Type:"H",Points:[][]float64{{4.8,4.8},{5.2,4.8},{5.2,5.2},{4.8,5.2},{4.8,4.8}}},
+		}}}},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom,Nets:&bottomNets,Features:[]OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]OdbFeature{{SourceIndex:0,Kind:"pad",Symbol:1,DrillType:"plated",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+	}
+	links,shorts:=buildViaConnectivity(layers,[]MatrixLayer{{Row:1,Name:"top"},{Row:2,Name:"plane"},{Row:3,Name:"bottom"}},nil)
+	if len(links)!=1 || len(links[0].Pads)!=3 { t.Fatalf("expected via link to include both outer pads and negative plane copper component: %+v",links) }
+	if links[0].Pads[1].ComponentIndex==nil || *links[0].Pads[1].ComponentIndex!=0 { t.Fatalf("negative plane component reference missing: %+v",links[0].Pads) }
+	if len(shorts)!=1 || len(shorts[0].NetNames)!=2 { t.Fatalf("different net on touching negative plane must produce a via short: %+v",shorts) }
+}
+
+func TestBuildViaConnectivityDoesNotTieNegativePlaneAcrossAntipadGap(t *testing.T) {
+	topNets:=[]Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}
+	bottomNets:=[]Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}
+	rowTop,rowPlane,rowBottom:=1,2,3
+	layers:=[]OdbLayer{
+		{Name:"top",Type:"SIGNAL",Row:&rowTop,Nets:&topNets,Features:[]OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+		{Name:"plane",Type:"POWER_GROUND",Row:&rowPlane,Polarity:"NEGATIVE",CopperGeometryReconstructed:true,CopperComponents:[]OdbCopperComponent{{Index:0,NetName:"HV_BUS",NetNames:[]string{"HV_BUS"},Contours:[]OdbContour{
+			{Type:"I",Points:[][]float64{{0,0},{10,0},{10,10},{0,10},{0,0}}},
+			{Type:"H",Points:[][]float64{{4.5,4.5},{5.5,4.5},{5.5,5.5},{4.5,5.5},{4.5,4.5}}},
+		}}}},
+		{Name:"bottom",Type:"SIGNAL",Row:&rowBottom,Nets:&bottomNets,Features:[]OdbFeature{{Kind:"pad",Symbol:1,Polarity:"P",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Symbols:map[int]OdbSymbol{1:{Kind:"round",W:0.4,H:0.4}},Features:[]OdbFeature{{SourceIndex:0,Kind:"pad",Symbol:1,DrillType:"plated",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+	}
+	links,shorts:=buildViaConnectivity(layers,[]MatrixLayer{{Row:1,Name:"top"},{Row:2,Name:"plane"},{Row:3,Name:"bottom"}},nil)
+	if len(links)!=1 || len(links[0].Pads)!=2 || len(shorts)!=0 { t.Fatalf("antipad gap must not be treated as an electrical via tie: links=%+v shorts=%+v",links,shorts) }
+}
