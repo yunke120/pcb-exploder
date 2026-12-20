@@ -1,0 +1,47 @@
+package drc
+
+import (
+	"math"
+	"testing"
+
+	"pcb-exploder/internal/odb"
+)
+
+func TestPrimitiveSurfaceEndpointsUseCopperBoundary(t *testing.T) {
+	a:=primitive{kind:"line",x1:0,y1:0,x2:2,y2:0,r:0.1}
+	b:=primitive{kind:"line",x1:0,y1:0.4,x2:2,y2:0.4,r:0.1}
+	p,q,ok:=primitiveSurfaceEndpoints(a,b)
+	if !ok { t.Fatal("expected copper boundary endpoints") }
+	if math.Abs(p[1]-0.1)>1e-8 || math.Abs(q[1]-0.3)>1e-8 {
+		t.Fatalf("expected track edges y=0.1 and 0.3, got %v and %v",p,q)
+	}
+}
+
+func TestRunUsesBoardSurfacePathForCreepageLowerBound(t *testing.T) {
+	nets:=[]odb.Net{
+		{ID:1,Name:"HV",Explicit:true,PrimitiveIdxs:[]int{0}},
+		{ID:2,Name:"RETURN",Explicit:true,PrimitiveIdxs:[]int{1}},
+	}
+	layer:=odb.OdbLayer{
+		Name:"TOP",Meta:odb.LayerMeta{Kind:"topCopper"},
+		Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.1,H:0.1}},
+		Features:[]odb.OdbFeature{
+			{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0),Y1:ptr(0),X2:ptr(2),Y2:ptr(0)},
+			{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0),Y1:ptr(0.3),X2:ptr(2),Y2:ptr(0.3)},
+		},
+		Nets:&nets,
+	}
+	profile:=[]odb.OdbContour{{Type:"I",Points:[][]float64{{-1,-1},{3,-1},{3,1},{-1,1}}}}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer},ProfileContours:profile},Rules{
+		Name:"test",NetClassAssignments:map[string]string{"HV":"high","RETURN":"return"},
+		NetClasses:map[string]NetClassRule{"high":{MinCreepageMM:0.25}},
+	})
+	found:=false
+	for _,f:=range report.Findings {
+		if f.Rule=="PCB-CREEPAGE-SURFACE-PATH-LOWER-BOUND" {
+			found=true
+			if math.Abs(f.ActualMM-0.2)>1e-6 { t.Fatalf("expected surface path lower bound 0.2 mm, got %.6f",f.ActualMM) }
+		}
+	}
+	if !found { t.Fatalf("expected surface creepage lower-bound warning, got %+v",report.Findings) }
+}
