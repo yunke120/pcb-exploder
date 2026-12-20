@@ -206,6 +206,29 @@ func Parse(entries []FileEntry) (*OdbDesign, error) {
 			edaData.Warnings=append(edaData.Warnings,mappingWarnings...)
 		}
 	}
+	// Positive copper layers may also contain N-polarity clearance features.
+	// Reconstruct only those layers, preserving the legacy fast path for ordinary
+	// positive layers without negative features.
+	for i := range layers {
+		layer := &layers[i]
+		if !isMatrixCopper(layer.Type) || strings.EqualFold(strings.TrimSpace(layer.Polarity), "NEGATIVE") { continue }
+		hasNegativeFeature := false
+		for _, feature := range layer.Features {
+			if strings.EqualFold(strings.TrimSpace(feature.Polarity), "N") { hasNegativeFeature = true; break }
+		}
+		if !hasNegativeFeature { continue }
+		region, err := ReconstructCopperRegion(*layer, nil)
+		if err != nil {
+			layer.CopperGeometryError = err.Error()
+			continue
+		}
+		layer.CopperContours = region.Contours
+		layer.CopperComponents = region.Components
+		layer.CopperGeometryReconstructed = true
+		layer.CopperGeometryApproximate = region.Approximate
+		AssignPositiveCopperNets(layer)
+	}
+
 	viaLinks, shortCircuits := buildViaConnectivity(layers, matrixCopper, edaData)
 	return &OdbDesign{Layers: layers, EDAData: edaData, EDADataError: edaDataError, Profile: profile, ProfileContours: profileContours, ProfileGeometryIncomplete: profileGeometryIncomplete, NetNames: netlist.NetNames, ViaLinks: viaLinks, ShortCircuits: shortCircuits}, nil
 }
