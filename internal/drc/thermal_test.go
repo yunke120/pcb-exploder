@@ -1,8 +1,14 @@
+package drc
 
+import (
+	"strings"
+	"testing"
+
+	"pcb-exploder/internal/odb"
+)
 
 func TestUnsupportedGeometryFindingsReportsThermalRelief(t *testing.T) {
-	sym,ok:=odb.ParseSymbolForDRCTest("thr60x40x45x4x10")
-	if !ok { t.Fatal("thermal symbol should parse") }
+	sym:=odb.OdbSymbol{Kind:"thermal",W:1.524,H:1.524,ThermalStyle:"thr",ThermalSpokes:4,ThermalGap:0.254}
 	layer:=odb.OdbLayer{Name:"INNER1",Symbols:map[int]odb.OdbSymbol{1:sym},Features:[]odb.OdbFeature{
 		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(2),Y:ptr(3)},
 	}}
