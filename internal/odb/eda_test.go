@@ -72,3 +72,19 @@ FID L 0 7`)
 	if _,ok:=assignments[5];ok { t.Fatal("FID C must not be treated as laminate on a negative layer") }
 	if _,ok:=assignments[6];ok { t.Fatal("non-PLN subnet FID L must not assign a plane component") }
 }
+
+func TestBuildViaConnectivityIncludesEDAFeatureHoleNetNames(t *testing.T) {
+	topNets:=[]Net{{ID:0,Name:"GND",PrimitiveIdxs:[]int{0},Explicit:true}}
+	bottomNets:=[]Net{{ID:0,Name:"VIN",PrimitiveIdxs:[]int{0},Explicit:true}}
+	layers:=[]OdbLayer{
+		{Name:"top",Type:"SIGNAL",Nets:&topNets,Features:[]OdbFeature{{Kind:"pad",Polarity:"P",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+		{Name:"bottom",Type:"SIGNAL",Nets:&bottomNets,Features:[]OdbFeature{{Kind:"pad",Polarity:"P",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+		{Name:"drill",Type:"DRILL",StartName:"top",EndName:"bottom",Features:[]OdbFeature{{SourceIndex:0,Kind:"pad",DrillType:"plated",X:floatPtrODB(5),Y:floatPtrODB(5)}}},
+	}
+	eda:=&EDAData{Nets:[]EDANet{{Index:0,Name:"GND",Subnets:[]EDASubnet{{Features:[]EDAFeatureRef{{Type:"H",LayerName:"drill",FeatureIndex:0}}}}}}}
+	links,shorts:=buildViaConnectivity(layers,[]MatrixLayer{{Row:1,Name:"top"},{Row:2,Name:"bottom"}},eda)
+	if len(links)!=1 { t.Fatalf("expected one via link, got %+v",links) }
+	if len(shorts)!=1 || len(shorts[0].NetNames)!=2 || shorts[0].NetNames[0]!="GND" || shorts[0].NetNames[1]!="VIN" {
+		t.Fatalf("EDA FID H net must be compared with layer pad nets: %+v",shorts)
+	}
+}
