@@ -50,9 +50,12 @@ func drillSlotAnnularRingFindings(design *odb.OdbDesign,rules Rules) []Finding {
 						findings=append(findings,Finding{ID:fmt.Sprintf("DRILL-SLOT-ANNULAR-SYMBOL-%s-%d-%s-%d",drill.Name,fi,layer.Name,fiPad),Severity:"warning",Rule:"PCB-ANNULAR-RING-SLOT-COVERAGE",Layer:layer.Name,Message:"同网络铜焊盘符号缺失，无法计算槽孔孔环"})
 						continue
 					}
-					matched++
 					ring,valid:=minimumSlotAnnularRingWidth(slot,pad,layer.Symbols)
-					if !valid { continue }
+					if !valid {
+						findings=append(findings,Finding{ID:fmt.Sprintf("DRILL-SLOT-ANNULAR-GEOMETRY-%s-%d-%s-%d",drill.Name,fi,layer.Name,fiPad),Severity:"warning",Rule:"PCB-ANNULAR-RING-SLOT-COVERAGE",Layer:layer.Name,Message:"同网络铜焊盘轮廓无法生成，槽孔孔环未覆盖"})
+						continue
+					}
+					matched++
 					if ring+1e-9<rules.MinAnnularRingMM {
 						findings=append(findings,Finding{ID:fmt.Sprintf("DRC-ANNULAR-SLOT-%s-%d-%s-%d",drill.Name,fi,layer.Name,fiPad),Severity:"error",Rule:"PCB-MIN-ANNULAR-RING",Layer:layer.Name,NetA:names[0],Message:fmt.Sprintf("镀铜槽孔最小孔环宽度 %.4f mm 小于规则要求 %.4f mm",ring,rules.MinAnnularRingMM),X:slot.x1,Y:slot.y1,ActualMM:ring,RequiredMM:rules.MinAnnularRingMM})
 					}
