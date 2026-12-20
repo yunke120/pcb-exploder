@@ -265,7 +265,9 @@ func buildViaConnectivity(layers []OdbLayer, copper []MatrixLayer, edaData *EDAD
 		if edaData!=nil { holeAssignments=edaData.FeatureAssignments(drill.Name,"H") }
 		for _, hole := range drill.Features {
 			if hole.Kind != "pad" || hole.X == nil || hole.Y == nil { continue }
-			typ := strings.ToLower(hole.DrillType)
+			typ := strings.ToLower(strings.TrimSpace(hole.DrillType))
+			typ = strings.ReplaceAll(strings.ReplaceAll(typ,"_",""),"-","")
+			if typ=="pth" { typ="plated" }
 			if typ != "plated" && typ != "via" { continue }
 			pads := make([]ViaPadRef, 0)
 			seenLayers := make(map[string]bool)
