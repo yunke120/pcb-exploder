@@ -66,6 +66,7 @@ export interface OdbLayer {
   startName?: string
   endName?: string
   addType?: string
+  attributes?: Record<string, string>
   meta: LayerMeta
   symbols: Record<number, OdbSymbol>
   features: OdbFeature[]
