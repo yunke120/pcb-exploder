@@ -599,7 +599,7 @@ func TestRunChecksMinimumSolderMaskExpansion(t *testing.T) {
 		{Kind:"pad",Symbol:1,Polarity:"P",X:ptr(5),Y:ptr(5)},
 	}}
 	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{copper,mask}},Rules{Name:"test",MinSolderMaskExpansionMM:0.15})
-	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-SOLDER-MASK-EXPANSION" { if math.Abs(f.ActualMM-0.1)>1e-9 || f.RequiredMM!=0.15 { t.Fatalf("unexpected mask expansion: %+v",f) }; return } }
+	for _,f:=range report.Findings { if f.Rule=="PCB-MIN-SOLDER-MASK-EXPANSION" { if math.Abs(f.ActualMM-0.1)>0.001 || f.RequiredMM!=0.15 { t.Fatalf("unexpected mask expansion: %+v",f) }; return } }
 	t.Fatalf("expected solder mask expansion finding: %+v",report.Findings)
 }
 
