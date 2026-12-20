@@ -116,3 +116,35 @@ func TestReconstructedCopperCreepageOnlyAppliesToOuterLayers(t *testing.T) {
 		if strings.HasPrefix(f.Rule,"PCB-CREEPAGE-") { t.Fatalf("inner copper must not be treated as an exposed creepage surface: %+v",f) }
 	}
 }
+
+func TestRunUsesSymmetricCreepageMatrix(t *testing.T) {
+	nets:=[]odb.Net{
+		{ID:1,Name:"HV",Explicit:true,PrimitiveIdxs:[]int{0}},
+		{ID:2,Name:"CHASSIS",Explicit:true,PrimitiveIdxs:[]int{1}},
+	}
+	layer:=odb.OdbLayer{
+		Name:"TOP",
+		Symbols:map[int]odb.OdbSymbol{1:{Kind:"round",W:0.1,H:0.1}},
+		Features:[]odb.OdbFeature{
+			{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0),Y1:ptr(0),X2:ptr(2),Y2:ptr(0)},
+			{Kind:"line",Symbol:1,Polarity:"P",X1:ptr(0),Y1:ptr(0.3),X2:ptr(2),Y2:ptr(0.3)},
+		},
+		Nets:&nets,
+	}
+	rules:=Rules{
+		Name:"test",
+		NetClassAssignments:map[string]string{"HV":"PRIMARY_HV","CHASSIS":"CHASSIS"},
+		NetClasses:map[string]NetClassRule{"PRIMARY_HV":{},"CHASSIS":{}},
+		CreepageMatrix:map[string]map[string]float64{"CHASSIS":{"PRIMARY_HV":0.25}},
+	}
+	report:=Run(&odb.OdbDesign{Layers:[]odb.OdbLayer{layer}},rules)
+	for _,f:=range report.Findings {
+		if f.Rule=="PCB-CREEPAGE-STRAIGHT-LINE-LOWER-BOUND" {
+			if math.Abs(f.RequiredMM-0.25)>1e-9 || math.Abs(f.ActualMM-0.2)>1e-6 {
+				t.Fatalf("unexpected pair-specific creepage matrix finding: %+v",f)
+			}
+			return
+		}
+	}
+	t.Fatalf("expected pair-specific creepage matrix warning: %+v",report.Findings)
+}
