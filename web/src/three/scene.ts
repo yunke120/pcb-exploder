@@ -8,7 +8,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { GlobalBox } from '../lib/geometry'
-import type { LayerItem, SpacingMark, WidthMark } from '../lib/appTypes'
+import type { LayerItem, SpacingMark, WidthMark, ShortCircuitMark } from '../lib/appTypes'
 
 export type ViewMode = 'exploded' | 'flat'
 
@@ -21,6 +21,7 @@ export interface SceneState {
   g?: GlobalBox
   marks: SpacingMark[]
   widthMarks: WidthMark[]
+  shortMarks: ShortCircuitMark[]
   viewMode: ViewMode
 }
 
@@ -228,7 +229,7 @@ export function createBoardScene(host: HTMLElement): BoardScene {
         k.startsWith(item.id + '::'),
       )
       overlayEntries.forEach(([key, overlay], k) => {
-        const alert = key.endsWith('::__isolated__')
+        const alert = key.endsWith('::__isolated__') || key.endsWith('::__conflict__')
         const geo = new THREE.PlaneGeometry(planeW, planeH)
         const mat = new THREE.MeshBasicMaterial({
           map: overlay,
@@ -318,6 +319,41 @@ export function createBoardScene(host: HTMLElement): BoardScene {
           center: true,
           offsetY: -18,
         })
+      }
+    }
+
+    // 跨层短路定位：在涉及的每个铜层上绘制红色准星和网名标签。
+    if (state.g) {
+      for (const mark of state.shortMarks) {
+        const idx = ordered.findIndex((i) => i.id === mark.layerId)
+        if (idx < 0) continue
+        const placement = placements[idx]
+        if (!placement) continue
+        const p = boardToPlane(mark.x, mark.y, state.g, planeW, planeH)
+        const x = placement.x + p.x * placement.scale
+        const y = placement.y + p.y * placement.scale
+        const z = placement.z + 0.006
+        const mat = new THREE.MeshBasicMaterial({ color: '#ff3030', depthTest: false, toneMapped: false, side: THREE.DoubleSide })
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.009, 0.013, 24), mat)
+        ring.position.set(x, y, z)
+        content.add(ring)
+        const h = new THREE.Mesh(new THREE.PlaneGeometry(0.042, 0.002), mat)
+        h.position.set(x, y, z + 0.0002)
+        content.add(h)
+        const v = new THREE.Mesh(new THREE.PlaneGeometry(0.002, 0.042), mat)
+        v.position.set(x, y, z + 0.0002)
+        content.add(v)
+        const el = makeLabelEl(true)
+        el.style.whiteSpace = 'nowrap'
+        el.style.fontSize = '10px'
+        el.style.fontWeight = '700'
+        el.style.color = '#fff'
+        el.style.background = '#b71c1c'
+        el.style.padding = '2px 6px'
+        el.style.borderRadius = '3px'
+        el.textContent = mark.label
+        labelLayer.appendChild(el)
+        labels.push({ pos: new THREE.Vector3(x, y, z + 0.002), el, center: true, offsetY: -20 })
       }
     }
 

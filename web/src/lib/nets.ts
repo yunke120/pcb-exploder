@@ -8,4 +8,8 @@ export interface Net {
   primitiveIdxs: number[]
   /** 是否已绑定真实网名（explicit=true 为 ODB++ netlist 网名，false 为合成名 Net N） */
   explicit: boolean
+  /** 物理连通分量中检测到多个不同的 ODB++ netref */
+  conflict?: boolean
+  /** 冲突涉及的显式网名 */
+  conflictNetNames?: string[]
 }

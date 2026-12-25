@@ -135,22 +135,50 @@ function drawFeature(
       }
       ctx.stroke()
     }
-  } else if (f.kind === 'surface' && f.poly && f.poly.length >= 3) {
+  } else if (f.kind === 'surface' && (f.contours?.length || (f.poly && f.poly.length >= 3))) {
     ctx.beginPath()
-    ctx.moveTo(f.poly[0][0], f.poly[0][1])
-    for (let k = 1; k < f.poly.length; k++) ctx.lineTo(f.poly[k][0], f.poly[k][1])
-    ctx.closePath()
-    if (f.holes) {
-      for (const h of f.holes) {
-        if (h.length < 3) continue
-        ctx.moveTo(h[0][0], h[0][1])
-        for (let k = 1; k < h.length; k++) ctx.lineTo(h[k][0], h[k][1])
+    if (f.contours?.length) {
+      // ODB++ may contain multiple islands, holes, and nested islands. Canvas even-odd
+      // filling preserves the topology without assuming that every ring is a hole.
+      for (const contour of f.contours) {
+        const points = contour.points
+        if (points.length < 3) continue
+        ctx.moveTo(points[0][0], points[0][1])
+        for (let k = 1; k < points.length; k++) ctx.lineTo(points[k][0], points[k][1])
         ctx.closePath()
       }
       ctx.fill('evenodd')
-    } else ctx.fill()
+    } else if (f.poly && f.poly.length >= 3) {
+      // Backward compatibility for older API payloads that only contain poly/holes.
+      ctx.moveTo(f.poly[0][0], f.poly[0][1])
+      for (let k = 1; k < f.poly.length; k++) ctx.lineTo(f.poly[k][0], f.poly[k][1])
+      ctx.closePath()
+      if (f.holes?.length) {
+        for (const h of f.holes) {
+          if (h.length < 3) continue
+          ctx.moveTo(h[0][0], h[0][1])
+          for (let k = 1; k < h.length; k++) ctx.lineTo(h[k][0], h[k][1])
+          ctx.closePath()
+        }
+        ctx.fill('evenodd')
+      } else ctx.fill()
+    }
   }
   ctx.restore()
+}
+
+function drawCopperContours(ctx: CanvasRenderingContext2D, contours: { points: number[][] }[], color: string) {
+  ctx.beginPath()
+  for (const contour of contours) {
+    if (contour.points.length < 3) continue
+    ctx.moveTo(contour.points[0][0], contour.points[0][1])
+    for (let i = 1; i < contour.points.length; i++) {
+      ctx.lineTo(contour.points[i][0], contour.points[i][1])
+    }
+    ctx.closePath()
+  }
+  ctx.fillStyle = color
+  ctx.fill('evenodd')
 }
 
 /**
@@ -192,8 +220,16 @@ export function renderOdbToTexture(
   ctx.scale(dw / layer.vb.w, -dh / layer.vb.h)
   ctx.translate(-layer.vb.minX, -layer.vb.minY)
 
-  const feats = indices ? layer.features.filter((_, i) => indices.has(i)) : layer.features
-  for (const f of feats) drawFeature(ctx, f, layer.symbols, color)
+  if (layer.polarity === 'NEGATIVE') {
+    // Negative-layer source features describe laminate, not copper. Render only
+    // the reconstructed board-profile-minus-laminate copper region.
+    if (layer.copperGeometryReconstructed && layer.copperContours?.length) {
+      drawCopperContours(ctx, layer.copperContours, color)
+    }
+  } else {
+    const feats = indices ? layer.features.filter((_, i) => indices.has(i)) : layer.features
+    for (const f of feats) drawFeature(ctx, f, layer.symbols, color)
+  }
   ctx.restore()
 
   const tex = new THREE.CanvasTexture(canvas)

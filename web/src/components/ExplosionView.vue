@@ -3,7 +3,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { createBoardScene, type BoardScene } from '../three/scene'
-import type { LayerItem, SpacingMark, WidthMark } from '../lib/appTypes'
+import type { LayerItem, SpacingMark, WidthMark, ShortCircuitMark } from '../lib/appTypes'
 import type { GlobalBox } from '../lib/geometry'
 
 const props = defineProps<{
@@ -15,6 +15,7 @@ const props = defineProps<{
   g?: GlobalBox
   marks: SpacingMark[]
   widthMarks: WidthMark[]
+  shortMarks: ShortCircuitMark[]
   viewMode: 'exploded' | 'flat'
 }>()
 
@@ -38,6 +39,7 @@ watch(
     props.g,
     props.marks,
     props.widthMarks,
+    props.shortMarks,
     props.viewMode,
   ],
   () => {

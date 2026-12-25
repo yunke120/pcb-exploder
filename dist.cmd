@@ -13,6 +13,8 @@ if not exist dist\.gitkeep type nul > dist\.gitkeep
 cd /d "%~dp0"
 
 if not exist release mkdir release
+if not exist release\config mkdir release\config
+copy /y config\drc-rules.company.json release\config\drc-rules.company.json >nul
 set GOOS=windows
 set CGO_ENABLED=0
 set LDFLAGS=-s -w -X main.version=%VERSION%

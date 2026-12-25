@@ -4,11 +4,15 @@ import { computed, ref } from 'vue'
 import type { MergedNet } from '../lib/appTypes'
 import type { LayerWidthResult } from '../lib/analysis'
 import type { SpacingResult } from '../lib/spacing'
+import type { ViaConnection, ViaPadRef } from '../lib/odbTypes'
 import Collapsible from './Collapsible.vue'
 import { usePersistentOpen } from '../composables/usePersistentOpen'
 
 const props = defineProps<{
   mergedNets: MergedNet[]
+  conflicts: { layerName: string; netNames: string[]; primitiveCount: number }[]
+  shortCircuits: { drillLayer: string; x: number; y: number; netNames: string[]; layers: string[] }[]
+  viaLinks: ViaConnection[]
   selected: Set<string>
   /** 每个网络 key 对应的高亮颜色 */
   colors: Record<string, string>
@@ -49,6 +53,8 @@ const totalNets = computed(() => visibleNets.value.length)
 const selectedCount = computed(() => props.selected.size)
 const netPanel = usePersistentOpen('nets', false)
 
+const visibleViaLinks = computed(() => props.viaLinks.slice(0, 10))
+
 const rows = computed(() =>
   visibleNets.value.filter((m) => !q.value || m.name.toLowerCase().includes(q.value)),
 )
@@ -58,11 +64,17 @@ function formatMm(v: number): string {
   if (v >= 1) return v.toFixed(2)
   return v.toFixed(3)
 }
+
+function formatViaCopperRef(ref: ViaPadRef): string {
+  return ref.componentIndex !== undefined
+    ? `${ref.layerName} 铜区#${ref.componentIndex}`
+    : `${ref.layerName} pad#${ref.featureIndex}`
+}
 </script>
 
 <template>
   <Collapsible
-    v-if="totalNets > 0"
+    v-if="totalNets > 0 || conflicts.length > 0 || shortCircuits.length > 0 || viaLinks.length > 0"
     title="网络高亮"
     :badge="selectedCount > 0 ? `已选 ${selectedCount}` : `${totalNets}`"
     :open="netPanel.open.value"
@@ -73,6 +85,34 @@ function formatMm(v: number): string {
         清除
       </button>
     </template>
+
+    <div v-if="conflicts.length > 0" class="hint" role="alert">
+      <strong>检测到 {{ conflicts.length }} 处网名冲突</strong>：以下铜图元在几何上连通，但对应多个不同的网表网络。系统已将冲突图元在 3D 视图中标红，不会再任选一个网名作为结果。
+      <ul>
+        <li v-for="(c, i) in conflicts" :key="`${c.layerName}-${i}`">
+          {{ c.layerName }}：{{ c.netNames.join(' / ') }}（{{ c.primitiveCount }} 个图元）
+        </li>
+      </ul>
+    </div>
+
+    <div v-if="viaLinks.length > 0" class="hint">
+      已识别 {{ viaLinks.length }} 个镀铜跨层连接（仅纳入 ODB++ 明确标记为 plated/via 的钻孔）。
+      <ul>
+        <li v-for="(v, i) in visibleViaLinks" :key="`${v.drillLayer}-${i}`">
+          {{ v.drillLayer }}：{{ v.startLayer }} ↔ {{ v.endLayer }}；接触铜层：{{ v.pads.map(formatViaCopperRef).join(' / ') }}（{{ v.pads.length }} 个连接区域）<span v-if="v.holeNetNames?.length">；FID H：{{ v.holeNetNames.join(' / ') }}</span>
+        </li>
+      </ul>
+      <span v-if="viaLinks.length > visibleViaLinks.length">另有 {{ viaLinks.length - visibleViaLinks.length }} 个连接未在此列表展开。</span>
+    </div>
+
+    <div v-if="shortCircuits.length > 0" class="hint" role="alert">
+      <strong>检测到 {{ shortCircuits.length }} 处跨层短路</strong>：由镀铜钻孔连接了不同网名的铜层。3D 视图已在相关铜层标出红色定位标记。
+      <ul>
+        <li v-for="(s, i) in shortCircuits" :key="`${s.drillLayer}-${i}`">
+          {{ s.drillLayer }}：{{ s.netNames.join(' / ') }}；X={{ formatMm(s.x) }} mm，Y={{ formatMm(s.y) }} mm；{{ s.layers.join(' ↔ ') }}
+        </li>
+      </ul>
+    </div>
 
     <input
       v-model="query"
@@ -111,7 +151,7 @@ function formatMm(v: number): string {
 
     <div v-if="selected.size === 1" class="spacing-box">
       <button type="button" class="btn btn--primary btn--block" @click="emit('computeMinWidth')">
-        获取铜最小宽度
+        获取最小铜尺寸
       </button>
       <ul v-if="widthResults.length > 0" class="spacing-list">
         <li v-for="r in widthResults" :key="r.layerId">
@@ -124,10 +164,10 @@ function formatMm(v: number): string {
       </ul>
       <div v-if="widthComputed && widthResults.length === 0" class="empty">该网络未找到所在铜层</div>
       <div v-else-if="widthComputed" class="hint">
-        已在 3D 图中用黄色准星标出各层最小铜宽位置（隐藏图层不显示标记）。
+        已在 3D 图中用黄色准星标出各层最小铜尺寸位置（隐藏图层不显示标记）。
       </div>
       <div v-if="!widthComputed" class="hint">
-        点击后逐层统计该网络走线、圆弧线宽与焊盘尺寸的最小值，并在图中标记位置（铺铜不参与）。
+        点击后逐层统计走线/圆弧宽度与焊盘最小尺寸，并在图中标记各类最小值位置。注意：焊盘尺寸不等同于走线宽度；铺铜局部缩颈暂不参与。
       </div>
     </div>
 

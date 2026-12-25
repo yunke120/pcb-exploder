@@ -1,0 +1,104 @@
+{
+  "name": "company",
+  "version": 1,
+  "checkShorts": true,
+  "checkNetConflicts": true,
+  "minTrackWidthMm": 0,
+  "minClearanceMm": 0,
+  "netRules": {},
+  "netClassAssignments": {
+    "HV_BUS": "HIGH_VOLTAGE",
+    "SW": "SWITCH_NODE",
+    "GND": "POWER_RETURN"
+  },
+  "netClasses": {
+    "HIGH_VOLTAGE": {
+      "minTrackWidthMm": 0,
+      "minCopperClearanceMm": 0,
+      "workingVoltageV": 0,
+      "overvoltageCategory": "",
+      "pollutionDegree": 0,
+      "materialGroup": "",
+      "altitudeM": 0,
+      "insulationType": "",
+      "coatingCondition": "",
+      "designCurrentA": 0,
+      "copperThicknessUm": 0,
+      "maxTempRiseC": 0,
+      "minCreepageMm": 0,
+      "minElectricalClearanceMm": 0,
+      "minBoardEdgeClearanceMm": 0,
+      "minSolderMaskExpansionMm": 0,
+      "viaCurrentCapacityA": 0,
+      "viaCurrentDeratingFactor": 0,
+      "viaCurrentQualification": "",
+      "viaCurrentMinDrillDiameterMm": 0,
+      "viaCurrentMaxDrillDiameterMm": 0,
+      "viaCurrentStartLayer": "",
+      "viaCurrentEndLayer": ""
+    },
+    "SWITCH_NODE": {
+      "minTrackWidthMm": 0,
+      "minCopperClearanceMm": 0,
+      "minBoardEdgeClearanceMm": 0,
+      "minSolderMaskExpansionMm": 0,
+      "viaCurrentCapacityA": 0,
+      "viaCurrentDeratingFactor": 0,
+      "viaCurrentQualification": "",
+      "viaCurrentMinDrillDiameterMm": 0,
+      "viaCurrentMaxDrillDiameterMm": 0,
+      "viaCurrentStartLayer": "",
+      "viaCurrentEndLayer": ""
+    },
+    "POWER_RETURN": {
+      "minTrackWidthMm": 0,
+      "minCopperClearanceMm": 0,
+      "minBoardEdgeClearanceMm": 0,
+      "minSolderMaskExpansionMm": 0,
+      "viaCurrentCapacityA": 0,
+      "viaCurrentDeratingFactor": 0,
+      "viaCurrentQualification": "",
+      "viaCurrentMinDrillDiameterMm": 0,
+      "viaCurrentMaxDrillDiameterMm": 0,
+      "viaCurrentStartLayer": "",
+      "viaCurrentEndLayer": ""
+    }
+  },
+  "clearanceMatrix": {
+    "HIGH_VOLTAGE": {
+      "HIGH_VOLTAGE": 0,
+      "SWITCH_NODE": 0,
+      "POWER_RETURN": 0
+    },
+    "SWITCH_NODE": {
+      "HIGH_VOLTAGE": 0,
+      "POWER_RETURN": 0
+    },
+    "POWER_RETURN": {
+      "HIGH_VOLTAGE": 0,
+      "SWITCH_NODE": 0
+    }
+  },
+  "creepageMatrix": {
+    "HIGH_VOLTAGE": {
+      "HIGH_VOLTAGE": 0,
+      "SWITCH_NODE": 0,
+      "POWER_RETURN": 0
+    },
+    "SWITCH_NODE": {
+      "HIGH_VOLTAGE": 0,
+      "POWER_RETURN": 0
+    },
+    "POWER_RETURN": {
+      "HIGH_VOLTAGE": 0,
+      "SWITCH_NODE": 0
+    }
+  },
+  "minCopperToBoardEdgeMm": 0,
+  "minAnnularRingMm": 0,
+  "minDrillToCopperClearanceMm": 0,
+  "minSolderMaskExpansionMm": 0,
+  "minSolderMaskSliverMm": 0,
+  "minSilkToMaskClearanceMm": 0,
+  "minDrillToDrillClearanceMm": 0
+}

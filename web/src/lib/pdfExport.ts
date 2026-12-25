@@ -39,10 +39,12 @@ const KAPPA = 0.5522847498307936 // 贝塞尔圆近似常数 (4/3)(√2−1)
 const MM_TO_PT = 72 / 25.4 // 1mm = 72/25.4 pt，用于 1:1 实际尺寸导出
 
 // ---------- 数字格式化 ----------
-// 坐标最多 2 位小数（pt），去掉尾零；2 位小数 ≈ 0.0035mm 精度，远超 PCB 最小特征。
+// 坐标保留最多 4 位小数（pt），去掉尾零。
+// ODB++ 坐标常以 1e-7 inch 精度输出；2 位 pt 小数会把大量相邻轮廓点量化到同一点，
+// 对密集采样的丝印字形/细小轮廓造成形状损失。4 位 pt 小数可显著降低此类退化。
 function fmt(n: number): string {
   if (!isFinite(n)) return '0'
-  const v = Math.round(n * 100) / 100
+  const v = Math.round(n * 10000) / 10000
   return String(v)
 }
 
@@ -297,6 +299,34 @@ function emitSymbol(g: Gfx, sym: OdbSymbol, x: number, y: number) {
   g.ops.push(sym.kind === 'donut' ? 'f*' : 'f')
 }
 
+/** 将 Surface 的完整轮廓集合写入同一条复合路径。
+ * ODB++ 的一个 S 图元可以包含多个独立岛（I）和孔（H）。
+ * even-odd 填充同时保留所有岛及任意嵌套孔；不能只使用兼容字段 poly/holes，
+ * 因为 poly 只保存第一个岛，会把多笔画字形和多岛图形的其余部分丢掉。
+ */
+function emitSurfaceContours(g: Gfx, f: OdbFeature): boolean {
+  if (f.contours?.length) {
+    let emitted = false
+    for (const contour of f.contours) {
+      if (contour.points.length < 3) continue
+      emitPolygon(g, contour.points)
+      emitted = true
+    }
+    if (emitted) g.ops.push('f*')
+    return emitted
+  }
+  // 兼容旧版 ODB++ JSON：没有 contours 时使用 poly + holes。
+  if (f.poly && f.poly.length >= 3) {
+    emitPolygon(g, f.poly)
+    for (const hole of f.holes ?? []) {
+      if (hole.length >= 3) emitPolygon(g, hole)
+    }
+    g.ops.push(f.holes?.some(h => h.length >= 3) ? 'f*' : 'f')
+    return true
+  }
+  return false
+}
+
 /** 单个图元 → 路径/描边运算符（负极性 N 图元为挖空，样例中不存在，暂跳过） */
 function emitFeature(g: Gfx, f: OdbFeature, syms: Record<number, OdbSymbol>) {
   if (f.polarity === 'N') return
@@ -342,18 +372,8 @@ function emitFeature(g: Gfx, f: OdbFeature, syms: Record<number, OdbSymbol>) {
       emitArcSegs(g, f.cx, f.cy!, r, a1, da)
       g.ops.push(`${g.W(w)} w`, '1 J', 'S')
     }
-  } else if (f.kind === 'surface' && f.poly && f.poly.length >= 3) {
-    emitPolygon(g, f.poly)
-    let hasHoles = false
-    if (f.holes) {
-      for (const h of f.holes) {
-        if (h.length >= 3) {
-          emitPolygon(g, h)
-          hasHoles = true
-        }
-      }
-    }
-    g.ops.push(hasHoles ? 'f*' : 'f')
+  } else if (f.kind === 'surface') {
+    emitSurfaceContours(g, f)
   }
 }
 
@@ -397,6 +417,33 @@ function featureTouchesRegion(
   const x2 = r.minX + r.w
   const y2 = r.minY + r.h
   const inRect = (x: number, y: number) => x >= x1 && x <= x2 && y >= y1 && y <= y2
+  const orientation = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) =>
+    (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+  const onSegment = (ax: number, ay: number, bx: number, by: number, px: number, py: number) =>
+    Math.min(ax, bx) - 1e-9 <= px && px <= Math.max(ax, bx) + 1e-9 &&
+    Math.min(ay, by) - 1e-9 <= py && py <= Math.max(ay, by) + 1e-9
+  const segmentsIntersect = (
+    ax: number, ay: number, bx: number, by: number,
+    cx: number, cy: number, dx: number, dy: number,
+  ) => {
+    const o1 = orientation(ax, ay, bx, by, cx, cy)
+    const o2 = orientation(ax, ay, bx, by, dx, dy)
+    const o3 = orientation(cx, cy, dx, dy, ax, ay)
+    const o4 = orientation(cx, cy, dx, dy, bx, by)
+    if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) &&
+        ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) return true
+    return (Math.abs(o1) <= 1e-9 && onSegment(ax, ay, bx, by, cx, cy)) ||
+      (Math.abs(o2) <= 1e-9 && onSegment(ax, ay, bx, by, dx, dy)) ||
+      (Math.abs(o3) <= 1e-9 && onSegment(cx, cy, dx, dy, ax, ay)) ||
+      (Math.abs(o4) <= 1e-9 && onSegment(cx, cy, dx, dy, bx, by))
+  }
+  const segmentTouchesRect = (ax: number, ay: number, bx: number, by: number) => {
+    if (inRect(ax, ay) || inRect(bx, by)) return true
+    return segmentsIntersect(ax, ay, bx, by, x1, y1, x2, y1) ||
+      segmentsIntersect(ax, ay, bx, by, x2, y1, x2, y2) ||
+      segmentsIntersect(ax, ay, bx, by, x2, y2, x1, y2) ||
+      segmentsIntersect(ax, ay, bx, by, x1, y2, x1, y1)
+  }
 
   if (f.kind === 'pad' && f.x != null && f.y != null) return inRect(f.x, f.y)
 
@@ -415,9 +462,34 @@ function featureTouchesRegion(
     return false
   }
 
-  if (f.kind === 'surface' && f.poly && f.poly.length >= 3) {
-    for (const p of f.poly) if (inRect(p[0], p[1])) return true
-    return false
+  if (f.kind === 'surface') {
+    const contours = f.contours?.length
+      ? f.contours.map(contour => contour.points)
+      : [f.poly ?? [], ...(f.holes ?? [])]
+    for (const contour of contours) {
+      if (contour.length === 0) continue
+      if (contour.some(p => inRect(p[0], p[1]))) return true
+      // 仅检查顶点会漏掉“整条边穿过板框、但两端都在板框外”的图元。
+      // 轮廓是闭合路径，因此最后一个点也要与第一个点检查。
+      for (let i = 0; i < contour.length; i++) {
+        const a = contour[i]
+        const b = contour[(i + 1) % contour.length]
+        if (segmentTouchesRect(a[0], a[1], b[0], b[1])) return true
+      }
+    }
+    // 轮廓完全包围板框时，虽没有任何顶点落入矩形，仍属于板面区域。
+    const corners: [number, number][] = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
+    const pointInPolygon = (x: number, y: number, polygon: number[][]) => {
+      let inside = false
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const [xi, yi] = polygon[i]
+        const [xj, yj] = polygon[j]
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+      }
+      return inside
+    }
+    return contours.some(contour => contour.length >= 3 &&
+      corners.some(([x, y]) => pointInPolygon(x, y, contour)))
   }
 
   return false
@@ -478,9 +550,16 @@ function emitLayer(g: Gfx, layer: OdbLayer, color: string, opts: EmitOpts = {}) 
   if (layer.polarity === 'NEGATIVE' && opts.board) {
     emitRectPath(g, opts.board.minX, opts.board.minY, opts.board.w, opts.board.h)
     for (const f of layer.features) {
-      if (f.kind === 'surface' && f.poly) {
-        emitPolygon(g, f.poly)
-        if (f.holes) for (const h of f.holes) if (h.length >= 3) emitPolygon(g, h)
+      if (f.kind === 'surface') {
+        // 负片层的所有空隙轮廓也必须保留多岛结构。
+        if (f.contours?.length) {
+          for (const contour of f.contours) {
+            if (contour.points.length >= 3) emitPolygon(g, contour.points)
+          }
+        } else if (f.poly) {
+          emitPolygon(g, f.poly)
+          if (f.holes) for (const h of f.holes) if (h.length >= 3) emitPolygon(g, h)
+        }
       } else if (f.kind === 'pad' && f.x != null && f.y != null) {
         const sym = layer.symbols[f.symbol]
         if (sym) emitSymbolPath(g, sym, f.x, f.y)

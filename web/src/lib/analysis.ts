@@ -1,14 +1,13 @@
 // 铜分析：单网络最小铜宽统计 + 孤立铜检测。
 //
-// 最小铜宽：统计该网络在图元中的走线/圆弧线宽与焊盘尺寸，取最小值；
-// 铺铜（surface）为面状图元，不参与线宽统计。
-// 孤立铜：解析器重建网络时未关联到任何网表网名的连通铜分组（net.explicit=false）。
+// 最小铜尺寸：走线/圆弧返回线宽，焊盘返回最小外形尺寸；铺铜局部缩颈暂不分析。
+// 孤立铜：逐层网络重建后未关联到明确网名、且未被标记为网名冲突的合成铜分组。
 
 import type { LayerItem } from './appTypes'
 import type { Net } from './nets'
 import type { OdbFeature, OdbLayer, OdbSymbol } from './odbTypes'
 
-export type CopperWidthKind = '走线' | '圆弧' | '焊盘'
+export type CopperWidthKind = '走线' | '圆弧' | '焊盘最小尺寸'
 
 export interface NetWidthHit {
   /** 宽度 mm */
@@ -76,8 +75,9 @@ function featurePoint(f: OdbFeature): { x: number; y: number } | null {
 }
 
 /**
- * 单个网络在某一层内的最小铜宽（含位置）。
- * 走线/圆弧与渲染、间距计算采用同一线宽约定：sym.d ?? min(sym.w, sym.h)。
+ * 单个网络在某一层内的最小图元铜尺寸（含位置）。
+ * 走线/圆弧返回实际线宽；焊盘返回最小外形尺寸或 Donut 铜环径向宽度。
+ * 焊盘尺寸与走线宽度属于不同物理量，UI 必须明确标注。
  */
 export function minNetCopperWidth(layer: OdbLayer, net: Net): NetWidthHit | null {
   const syms = layer.symbols
@@ -89,13 +89,14 @@ export function minNetCopperWidth(layer: OdbLayer, net: Net): NetWidthHit | null
     let kind: CopperWidthKind
     if (f.kind === 'line' || f.kind === 'arc') {
       const sym = syms[f.symbol]
-      width = sym?.d ?? Math.min(sym?.w ?? 1, sym?.h ?? 1)
+      if (!sym) continue // 符号缺失时不伪造默认 1 mm 宽度
+      width = sym.d ?? Math.min(sym.w, sym.h)
       kind = f.kind === 'line' ? '走线' : '圆弧'
     } else if (f.kind === 'pad' && f.x != null && f.y != null) {
       const sym = syms[f.symbol]
       if (!sym) continue
       width = padMinWidth(sym)
-      kind = '焊盘'
+      kind = '焊盘最小尺寸'
     } else {
       continue // 铺铜等面状图元不参与线宽统计
     }
@@ -127,7 +128,9 @@ export interface IsolatedCopperResult {
 }
 
 /**
- * 检查各铜层是否存在孤立铜（explicit=false 的合成网络）。
+ * 检查各铜层是否存在未关联网名的合成铜分组（explicit=false 且 conflict=false）。
+ * 网名冲突是独立的电气告警，不能误报为孤立铜。
+ * 这不是跨层物理孤岛的最终判定；当前结果仅代表解析器逐层重建后的未命名分组。
  * 结果包含每层需高亮的图元索引；铜层以外（无 nets）自动跳过。
  */
 export function findIsolatedCopper(items: LayerItem[]): IsolatedCopperResult {
@@ -136,7 +139,7 @@ export function findIsolatedCopper(items: LayerItem[]): IsolatedCopperResult {
   let featureCount = 0
   for (const item of items) {
     if (!item.odb || !item.nets || item.nets.length === 0) continue
-    const isoNets = item.nets.filter((n) => !n.explicit)
+    const isoNets = item.nets.filter((n) => !n.explicit && !n.conflict)
     if (isoNets.length === 0) continue
     const idxSet = new Set<number>()
     for (const n of isoNets) for (const i of n.primitiveIdxs) idxSet.add(i)

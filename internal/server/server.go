@@ -25,6 +25,10 @@ func New(distFS fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/odb/parse", handleParse)
 	mux.HandleFunc("/api/config/margins", handleMargins)
+	mux.HandleFunc("/api/drc/rules", handleDrcRules)
+	mux.HandleFunc("/api/drc/run", handleDrcRun)
+	mux.HandleFunc("/drc", handleDrcPage)
+	mux.HandleFunc("/drc/", handleDrcPage)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
