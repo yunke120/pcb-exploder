@@ -39,10 +39,12 @@ const KAPPA = 0.5522847498307936 // 贝塞尔圆近似常数 (4/3)(√2−1)
 const MM_TO_PT = 72 / 25.4 // 1mm = 72/25.4 pt，用于 1:1 实际尺寸导出
 
 // ---------- 数字格式化 ----------
-// 坐标最多 2 位小数（pt），去掉尾零；2 位小数 ≈ 0.0035mm 精度，远超 PCB 最小特征。
+// 坐标保留最多 4 位小数（pt），去掉尾零。
+// ODB++ 坐标常以 1e-7 inch 精度输出；2 位 pt 小数会把大量相邻轮廓点量化到同一点，
+// 对密集采样的丝印字形/细小轮廓造成形状损失。4 位 pt 小数可显著降低此类退化。
 function fmt(n: number): string {
   if (!isFinite(n)) return '0'
-  const v = Math.round(n * 100) / 100
+  const v = Math.round(n * 10000) / 10000
   return String(v)
 }
 
