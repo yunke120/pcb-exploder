@@ -415,6 +415,33 @@ function featureTouchesRegion(
   const x2 = r.minX + r.w
   const y2 = r.minY + r.h
   const inRect = (x: number, y: number) => x >= x1 && x <= x2 && y >= y1 && y <= y2
+  const orientation = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) =>
+    (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+  const onSegment = (ax: number, ay: number, bx: number, by: number, px: number, py: number) =>
+    Math.min(ax, bx) - 1e-9 <= px && px <= Math.max(ax, bx) + 1e-9 &&
+    Math.min(ay, by) - 1e-9 <= py && py <= Math.max(ay, by) + 1e-9
+  const segmentsIntersect = (
+    ax: number, ay: number, bx: number, by: number,
+    cx: number, cy: number, dx: number, dy: number,
+  ) => {
+    const o1 = orientation(ax, ay, bx, by, cx, cy)
+    const o2 = orientation(ax, ay, bx, by, dx, dy)
+    const o3 = orientation(cx, cy, dx, dy, ax, ay)
+    const o4 = orientation(cx, cy, dx, dy, bx, by)
+    if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) &&
+        ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) return true
+    return (Math.abs(o1) <= 1e-9 && onSegment(ax, ay, bx, by, cx, cy)) ||
+      (Math.abs(o2) <= 1e-9 && onSegment(ax, ay, bx, by, dx, dy)) ||
+      (Math.abs(o3) <= 1e-9 && onSegment(cx, cy, dx, dy, ax, ay)) ||
+      (Math.abs(o4) <= 1e-9 && onSegment(cx, cy, dx, dy, bx, by))
+  }
+  const segmentTouchesRect = (ax: number, ay: number, bx: number, by: number) => {
+    if (inRect(ax, ay) || inRect(bx, by)) return true
+    return segmentsIntersect(ax, ay, bx, by, x1, y1, x2, y1) ||
+      segmentsIntersect(ax, ay, bx, by, x2, y1, x2, y2) ||
+      segmentsIntersect(ax, ay, bx, by, x2, y2, x1, y2) ||
+      segmentsIntersect(ax, ay, bx, by, x1, y2, x1, y1)
+  }
 
   if (f.kind === 'pad' && f.x != null && f.y != null) return inRect(f.x, f.y)
 
@@ -438,9 +465,29 @@ function featureTouchesRegion(
       ? f.contours.map(contour => contour.points)
       : [f.poly ?? [], ...(f.holes ?? [])]
     for (const contour of contours) {
-      for (const p of contour) if (inRect(p[0], p[1])) return true
+      if (contour.length === 0) continue
+      if (contour.some(p => inRect(p[0], p[1]))) return true
+      // 仅检查顶点会漏掉“整条边穿过板框、但两端都在板框外”的图元。
+      // 轮廓是闭合路径，因此最后一个点也要与第一个点检查。
+      for (let i = 0; i < contour.length; i++) {
+        const a = contour[i]
+        const b = contour[(i + 1) % contour.length]
+        if (segmentTouchesRect(a[0], a[1], b[0], b[1])) return true
+      }
     }
-    return false
+    // 轮廓完全包围板框时，虽没有任何顶点落入矩形，仍属于板面区域。
+    const corners: [number, number][] = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
+    const pointInPolygon = (x: number, y: number, polygon: number[][]) => {
+      let inside = false
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const [xi, yi] = polygon[i]
+        const [xj, yj] = polygon[j]
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+      }
+      return inside
+    }
+    return contours.some(contour => contour.length >= 3 &&
+      corners.some(([x, y]) => pointInPolygon(x, y, contour)))
   }
 
   return false
